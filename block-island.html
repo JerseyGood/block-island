@@ -3768,10 +3768,10 @@
     '.bia-brick.placed{animation:brickDrop .3s}',
     '@keyframes brickDrop{from{transform:translateY(-26px);opacity:0}to{transform:translateY(0);opacity:1}}',
     '.bia-wall-sentence{font-size:15.5px;line-height:1.9;color:var(--ink);margin-bottom:14px;min-height:3.8em}',
-    '.bia-wall-sentence .hole{display:inline-block;min-width:70px;border-bottom:3px dashed var(--warn);',
-    'color:var(--warn);font-family:var(--font-disp);text-align:center}',
-    '.bia-wall-sentence .filled{color:var(--accent);font-family:var(--font-disp);font-weight:700;',
-    'border-bottom:3px solid var(--accent)}',
+    '.bia-wall-sentence .hole,.bia-wall-sentence .filled{display:inline-block;text-align:center;',
+    'white-space:nowrap;vertical-align:baseline;font-family:var(--font-disp)}',
+    '.bia-wall-sentence .hole{border-bottom:3px dashed var(--warn);color:var(--warn)}',
+    '.bia-wall-sentence .filled{color:var(--accent);font-weight:700;border-bottom:3px solid var(--accent)}',
     '.bia-wallopts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}',
     '@media(max-width:560px){.bia-wallopts{grid-template-columns:repeat(2,1fr)}}',
     '.bia-wallopt{font-family:var(--font-disp);font-weight:600;font-size:18px;min-height:54px;',
@@ -3782,14 +3782,22 @@
     '.bia-wallopt.ok{background:var(--accent);color:#fff;border-color:#1E5C28}',
     '.bia-wallopt.bad{background:#FBE3E3;border-color:var(--danger);animation:biaShake .3s}',
     '.bia-wallexplain{font-size:14px;color:#5c574d;background:#FFF9E9;border:2px dashed #C9A227;',
-    'border-radius:6px;padding:8px 10px;margin-top:12px;display:none}',
-    '.bia-wallexplain.show{display:block}',
+    'border-radius:6px;padding:8px 10px;margin-top:12px;min-height:3.4em;visibility:hidden}',
+    '.bia-wallexplain.show{visibility:visible}',
     '.bia-wallclose{position:absolute;top:10px;right:12px;font-family:var(--font-disp);font-size:14px;',
     'font-weight:600;background:var(--paper);border:3px solid var(--ink);border-radius:6px;',
     'padding:4px 10px;cursor:pointer;box-shadow:3px 3px 0 var(--ink)}'
   ].join('');
 
   /* 把语篇 text 渲染成句子：|n| 当前空显示挖洞，其余已答显示词 */
+  /* 空格宽度 = 该空最长选项的宽度（em），保证"?"→已填词时行宽不变，页面不跳 */
+  function blankWidthEm(passageId, n) {
+    var q = findClozeQ(passageId, n);
+    var maxLen = 3;
+    if (q && q.options) q.options.forEach(function (o) { if (o && o.length > maxLen) maxLen = o.length; });
+    return Math.max(3.4, maxLen * 0.62 + 0.6).toFixed(2);
+  }
+
   function renderSentence(passage, wallsDone, currentBlank) {
     var parts = passage.text.split(/(\|\d+\|)/);
     var out = '';
@@ -3797,11 +3805,12 @@
       var m = p.match(/^\|(\d+)\|$/);
       if (m) {
         var n = +m[1];
-        if (n === currentBlank) out += '<span class="hole">' + n + '</span>';
+        var w = 'style="width:' + blankWidthEm(passage.id, n) + 'em"';
+        if (n === currentBlank) out += '<span class="hole" ' + w + '>' + n + '</span>';
         else if (wallsDone.indexOf(n) !== -1) {
           var q = findClozeQ(passage.id, n);
-          out += '<span class="filled">' + esc(q ? q.options[q.answer] : '?') + '</span>';
-        } else out += '<span class="hole" style="border-color:#bbb;color:#999">?</span>';
+          out += '<span class="filled" ' + w + '>' + esc(q ? q.options[q.answer] : '?') + '</span>';
+        } else out += '<span class="hole" ' + w + ' style="border-color:#bbb;color:#999">?</span>';
       } else {
         out += esc(p) + ' ';
       }
@@ -3893,7 +3902,10 @@
 
   WallUI.prototype.renderSentence = function (currentBlank) {
     var sent = this.el.querySelector('#bia-wallsent');
+    var box = this.el.querySelector('.bia-wallbox');
+    var keep = box ? box.scrollTop : 0;
     sent.innerHTML = renderSentence(this.passage, this.done, currentBlank);
+    if (box) box.scrollTop = keep; // 保持滚动位置（防止填空时页面跳动）
   };
 
   WallUI.prototype.renderOptions = function (q) {
