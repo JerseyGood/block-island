@@ -493,7 +493,7 @@
       customWords: [],      // 家长注入
       walls: {},            // passageId -> [blank numbers done]
       built: [],            // 自由建造的方块 [{x,y,z,c}]
-      tutorial: { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0 }, // 新手引导
+      tutorial: { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0, picked: {}, openedChests: {} }, // 新手引导
       story: { introSeen: false, lore: {} }, // 故事：开场是否看过 + 各区域故事是否已展示
       village: { smithy: true, library: false, post: false, ship: false },
       settings: { sound: true, tts: true, restReminder: true },
@@ -534,7 +534,11 @@
   function save(state) {
     var store = storage();
     if (!store) return false;
-    try { store.setItem(KEY, JSON.stringify(state)); return true; }
+    try {
+      state.lastSeen = Date.now(); // 家长后台"总游玩"要用
+      store.setItem(KEY, JSON.stringify(state));
+      return true;
+    }
     catch (e) { return false; } // 隐私模式/空间满
   }
 
@@ -1024,7 +1028,7 @@
   var BUILD_CSS = [
     '.bia-buildbar{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:56;',
     'background:var(--panel-dark);border:3px solid #000;border-radius:10px;padding:10px 14px;',
-    'display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:92%;animation:panelIn .25s}',
+    'display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:92%;animation:biaBuildIn .22s ease-out}',
     '.bia-buildbar .lbl{color:#fff;font-family:var(--font-disp);font-weight:700;font-size:14px}',
     '.bia-pal{display:flex;gap:6px}',
     '.bia-pal .sw{width:38px;height:38px;border:3px solid #fff;border-radius:6px;cursor:pointer;',
@@ -1039,7 +1043,8 @@
     '.bia-buildhint{position:absolute;top:120px;left:50%;transform:translateX(-50%);z-index:55;',
     'background:rgba(20,20,20,.88);border:3px solid #000;border-radius:8px;color:#fff;',
     'padding:8px 16px;font-size:13.5px;font-weight:600;max-width:340px;text-align:center}',
-    '.bia-blockcount{color:#F5C542;font-family:var(--font-disp);font-weight:700;font-size:15px}'
+    '.bia-blockcount{color:#F5C542;font-family:var(--font-disp);font-weight:700;font-size:15px}',
+    '@keyframes biaBuildIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}'
   ].join('');
 
   var COLORS = [
@@ -1242,6 +1247,8 @@
     if (!this.active) return;
     this.active = false;
     this.bar.style.display = 'none';
+    var btn = this.app.container.querySelector('#bia-buildbtn');
+    if (btn) btn.textContent = '🧱 建造'; // 与 app.toggleBuild 同步（此前从建造条退出按钮停留"建造中"）
     if (this.hint) { this.hint.remove(); this.hint = null; }
     if (GB.sfx) GB.sfx.SFX.click();
   };
@@ -1749,13 +1756,16 @@
   'use strict';
   var GB = root.GB = root.GB || {};
 
-  var GOALS = { npc: 1, coins: 10, chest: 1 };
+  var GOALS = { npc: 1, coins: 12, chest: 1 }; // 10 分钟目标：12 枚（QA：10 枚太快，1-3 分钟就结束）
 
   function ensure(state) {
     if (!state.tutorial) {
-      state.tutorial = { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0 };
+      state.tutorial = { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0, picked: {}, openedChests: {} };
     }
-    return state.tutorial;
+    var t = state.tutorial;
+    if (!t.picked) t.picked = {};          // 旧档补齐（防资源重生）
+    if (!t.openedChests) t.openedChests = {};
+    return t;
   }
 
   function unlocked(state) {
@@ -1820,7 +1830,8 @@
   }
 
   /* 金币散布：沿可走陆地确定性采样 + 一条从村庄指向森林的引导轨迹 */
-  function planCoins(terrain, villageCenter, forestCenter, count) {
+  function planCoins(terrain, villageCenter, forestCenter, count, spawnPoint) {
+    var spawn = spawnPoint || [villageCenter[0], villageCenter[1] + 4]; // 默认出生点（村庄南侧）
     var out = [];
     var used = {};
     var reach = reachSet(terrain, villageCenter);
@@ -1831,6 +1842,9 @@
       if (hh < 0.8 || hh > 4.2) return false;
       var gi = Math.round(wx - terrain.x0), gj = Math.round(wz - terrain.z0);
       if (!reach[gi + ',' + gj]) return false; // 与村庄陆地不连通（隔水）→ 不放
+      // 出生点 3 格内不放币（否则故事卡还没关就被磁铁吸走）
+      var sdx = wx - spawn[0], sdz = wz - spawn[1];
+      if (Math.sqrt(sdx * sdx + sdz * sdz) < 3) return false;
       used[key] = true;
       out.push({ x: wx, z: wz, y: Math.floor(hh) });
       return true;
@@ -1879,6 +1893,10 @@
 
   GB.onboard = {
     GOALS: GOALS,
+    isPicked: function (state, x, z) { return !!(ensure(state).picked || {})[Math.round(x) + ',' + Math.round(z)]; },
+    markPicked: function (state, x, z) { ensure(state).picked[Math.round(x) + ',' + Math.round(z)] = 1; },
+    isChestOpened: function (state, x, z) { return !!(ensure(state).openedChests || {})[Math.round(x) + ',' + Math.round(z)]; },
+    markChestOpened: function (state, x, z) { ensure(state).openedChests[Math.round(x) + ',' + Math.round(z)] = 1; },
     reachSet: reachSet,
     reachable: reachable,
     ensure: ensure,
@@ -2862,6 +2880,8 @@
       if (!paused) {
         update(dt);
         if (self.onFrame) self.onFrame(dt);
+      } else if (self.onPauseFrame) {
+        self.onPauseFrame(dt); // 战斗/面板打开时世界暂停，但仍需推进引信等 UI 计时
       }
       // 重建绘制列表（每帧；实体数少，代价可忽略）
       var cw = canvas.width, chh = canvas.height;
@@ -4625,8 +4645,18 @@
 
     // 键盘快捷键：M 开地图 · B 切建造（键盘玩家的 HUD 按钮等价物）
     var selfKeys = this;
+    // 世界暂停时（战斗/面板）仍推进战斗计时，避免引信冻结
+    this.world.onPauseFrame = function (dt) { selfKeys._battleTick(dt); };
     this._hotkeyHandler = function (e) {
-      if (selfKeys._mapOpen || selfKeys.activeBattleUI) return; // 面板已开时不抢键
+      // 战斗中：Escape 逃跑（给孩子一个出口，防止不会答就卡死）
+      if (selfKeys.activeBattleUI) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          try { selfKeys.activeBattleUI.battle.escaped(); } catch (err) {}
+        }
+        return;
+      }
+      if (selfKeys._mapOpen) return; // 面板已开时不抢键
       var k = e.key.toLowerCase();
       if (k === 'm') { selfKeys.openMap(); e.preventDefault(); }
       else if (k === 'b') { selfKeys.toggleBuild(); e.preventDefault(); }
@@ -4640,14 +4670,25 @@
     GB.app = this;
   }
 
+  /* 战斗计时（引信/COMBO）：世界暂停时也要跑，否则引信会冻结 → 软锁 */
+  App.prototype._battleTick = function (dt) {
+    if (this.activeBattleUI && this.activeBattleUI.battle) {
+      this.activeBattleUI.battle.tick(dt);
+      this.activeBattleUI.updateFuse();
+    }
+  };
+
   App.prototype.introTip = function () {
     var self = this;
     var tip = document.createElement('div');
     tip.style.cssText = 'position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:50;' +
       'background:rgba(20,20,20,.88);border:3px solid #000;border-radius:8px;color:#fff;' +
       'padding:10px 18px;font-size:15px;font-weight:600;max-width:340px;text-align:center';
-    tip.innerHTML = '🦜 欢迎来到方块岛！<br><span style="font-weight:400;font-size:13px;color:#ccc">' +
-      '走近词兽开始战斗 · 走到石墙修墙 · 点右上角🗺看地图</span>';
+    var locked = !GB.onboard.unlocked(this.state);
+    var tipBody = locked
+      ? '先找 🧙 长者对话 · 捡金币 · 开宝箱<br>完成后武器充能，词兽就会苏醒'
+      : '走近词兽开始战斗 · 走到石墙修墙 · 点右上角 🗺 看地图';
+    tip.innerHTML = '🦜 欢迎来到方块岛！<br><span style="font-weight:400;font-size:13px;color:#ccc">' + tipBody + '</span>';
     this.container.appendChild(tip);
     setTimeout(function () {
       tip.style.transition = 'opacity .6s';
@@ -4666,15 +4707,15 @@
 
   /* ---------- 区域切换 ---------- */
   App.prototype.enterZone = function (zoneId) {
+    var zone = GB.quests.zoneById(zoneId);
+    if (!zone) return false;
+    if (!GB.quests.isUnlocked(zone, this.state.stars)) return false;
+    // 主题 / 区域故事：仅在真正进入后应用（锁区失败不消耗 lore）
     if (this.world && this.world.setZoneTheme) this.world.setZoneTheme(zoneId);
-    // 区域首次进入的世界观小故事（一句话，不打断）
     if (GB.story) {
       var lore = GB.story.zoneLore(this.state, zoneId);
       if (lore) { var self0 = this; setTimeout(function () { self0.celebrate('📖 ' + lore); }, 600); }
     }
-    var zone = GB.quests.zoneById(zoneId);
-    if (!zone) return false;
-    if (!GB.quests.isUnlocked(zone, this.state.stars)) return false;
 
     // 清掉旧词兽
     this.beasts.forEach(function (b) { if (!b.dead) b.die(); });
@@ -4780,11 +4821,12 @@
 
   /* ---------- 新手引导 ---------- */
   App.prototype._setupOnboardWorld = function () {
-    var world = this.world, v = GB.quests.VILLAGE_CENTER;
+    var world = this.world, v = GB.quests.VILLAGE_CENTER, self_state = this.state;
     var managed = { coins: [], chests: [], npc: null };
     var fc = (GB.quests.zoneById('forest') || { center: [-8, -9] }).center;
-    var plan = GB.onboard.planCoins(this.world.terrain, v, fc, 42);
+    var plan = GB.onboard.planCoins(this.world.terrain, v, fc, 26, [v[0], v[1] + 4]);
     plan.forEach(function (c) {
+      if (GB.onboard.isPicked(self_state, c.x, c.z)) return; // 已拾取的不再刷新（防刷资源）
       var o = { type: 'coin', gold: Math.random() < 0.18, position: { x: c.x, y: Math.max(0.35, c.y), z: c.z }, phase: Math.random() * 6.28, taken: false };
       world.scene.add(o);
       managed.coins.push(o);
@@ -4800,6 +4842,7 @@
           }
         }
       }
+      if (GB.onboard.isChestOpened(self_state, spot[0], spot[1])) { var opened = { type: 'chest', position: { x: spot[0], y: Math.max(0.35, Math.floor(world.findGroundY(spot[0], spot[1]))), z: spot[1] }, opened: true }; world.scene.add(opened); return; }
       var o = { type: 'chest', position: { x: spot[0], y: Math.max(0.35, Math.floor(world.findGroundY(spot[0], spot[1]))), z: spot[1] }, opened: false };
       world.scene.add(o);
       managed.chests.push(o);
@@ -4864,7 +4907,7 @@
       var dx = p.x - c.position.x, dz = p.z - c.position.z;
       var dist = Math.sqrt(dx * dx + dz * dz);
       // 磁铁：2.6 格内金币被吸过来
-      if (dist < 2.6 && dist > 0.6) {
+      if (dist < 2.0 && dist > 0.6) {
         var pull = Math.min(9 * (0.06 + 0.04), 9) * 0.016; // 每帧吸附步进
         c.position.x += dx * pull * 34;
         c.position.z += dz * pull * 34;
@@ -4872,6 +4915,7 @@
       if (dist < 0.75) {
         c.taken = true;
         self.world.scene.remove(c);
+        GB.onboard.markPicked(self.state, c.position.x, c.position.z);
         var gain = c.gold ? 3 : 1;
         self.state.coins += gain;
         self.tut.coins += gain;
@@ -4891,6 +4935,7 @@
       var dx = p.x - c.position.x, dz = p.z - c.position.z;
       if (Math.sqrt(dx * dx + dz * dz) < 1.3) {
         c.opened = true;
+        GB.onboard.markChestOpened(self.state, c.position.x, c.position.z);
         self.state.coins += 5;
         self.tut.chests += 1;
         touched = true;
@@ -4919,6 +4964,13 @@
 
   App.prototype._unlockCeremony = function () {
     var self = this;
+    // 全屏金色闪光 + 轻微缩放（仪式感）
+    var flash = document.createElement('div');
+    flash.style.cssText = 'position:absolute;inset:0;z-index:96;pointer-events:none;background:radial-gradient(circle at 50% 45%, rgba(255,230,140,.95), rgba(255,200,80,.55) 45%, rgba(255,190,60,0) 75%);opacity:0;transition:opacity .28s';
+    this.container.appendChild(flash);
+    requestAnimationFrame(function () { flash.style.opacity = '1'; });
+    setTimeout(function () { flash.style.transition = 'opacity .7s'; flash.style.opacity = '0'; }, 380);
+    setTimeout(function () { flash.remove(); }, 1200);
     this.celebrate('⚔️ 武器充能完成！词兽苏醒了——去战斗吧！');
     if (GB.sfx) GB.sfx.SFX.levelup();
     this._refreshHudChip();
@@ -5220,11 +5272,7 @@
         this.restBreak();
       }
     }
-    // 引信更新
-    if (this.activeBattleUI && this.activeBattleUI.battle) {
-      this.activeBattleUI.battle.tick(dt);
-      this.activeBattleUI.updateFuse();
-    }
+    this._battleTick(dt);
     // 镜头聚焦战斗怪（2D 等距相机）
     if (this.activeBeast && this.activeBattleUI) {
       var m = this.activeBeast.mesh.position;

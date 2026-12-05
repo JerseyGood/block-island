@@ -9,7 +9,7 @@
   var BUILD_CSS = [
     '.bia-buildbar{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;z-index:56;',
     'background:var(--panel-dark);border:3px solid #000;border-radius:10px;padding:10px 14px;',
-    'display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:92%;animation:panelIn .25s}',
+    'display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:92%;animation:biaBuildIn .22s ease-out}',
     '.bia-buildbar .lbl{color:#fff;font-family:var(--font-disp);font-weight:700;font-size:14px}',
     '.bia-pal{display:flex;gap:6px}',
     '.bia-pal .sw{width:38px;height:38px;border:3px solid #fff;border-radius:6px;cursor:pointer;',
@@ -24,7 +24,8 @@
     '.bia-buildhint{position:absolute;top:120px;left:50%;transform:translateX(-50%);z-index:55;',
     'background:rgba(20,20,20,.88);border:3px solid #000;border-radius:8px;color:#fff;',
     'padding:8px 16px;font-size:13.5px;font-weight:600;max-width:340px;text-align:center}',
-    '.bia-blockcount{color:#F5C542;font-family:var(--font-disp);font-weight:700;font-size:15px}'
+    '.bia-blockcount{color:#F5C542;font-family:var(--font-disp);font-weight:700;font-size:15px}',
+    '@keyframes biaBuildIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}'
   ].join('');
 
   var COLORS = [
@@ -227,6 +228,8 @@
     if (!this.active) return;
     this.active = false;
     this.bar.style.display = 'none';
+    var btn = this.app.container.querySelector('#bia-buildbtn');
+    if (btn) btn.textContent = '🧱 建造'; // 与 app.toggleBuild 同步（此前从建造条退出按钮停留"建造中"）
     if (this.hint) { this.hint.remove(); this.hint = null; }
     if (GB.sfx) GB.sfx.SFX.click();
   };

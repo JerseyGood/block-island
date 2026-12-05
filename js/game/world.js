@@ -966,6 +966,8 @@
       if (!paused) {
         update(dt);
         if (self.onFrame) self.onFrame(dt);
+      } else if (self.onPauseFrame) {
+        self.onPauseFrame(dt); // 战斗/面板打开时世界暂停，但仍需推进引信等 UI 计时
       }
       // 重建绘制列表（每帧；实体数少，代价可忽略）
       var cw = canvas.width, chh = canvas.height;

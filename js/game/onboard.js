@@ -7,13 +7,16 @@
   'use strict';
   var GB = root.GB = root.GB || {};
 
-  var GOALS = { npc: 1, coins: 10, chest: 1 };
+  var GOALS = { npc: 1, coins: 12, chest: 1 }; // 10 分钟目标：12 枚（QA：10 枚太快，1-3 分钟就结束）
 
   function ensure(state) {
     if (!state.tutorial) {
-      state.tutorial = { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0 };
+      state.tutorial = { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0, picked: {}, openedChests: {} };
     }
-    return state.tutorial;
+    var t = state.tutorial;
+    if (!t.picked) t.picked = {};          // 旧档补齐（防资源重生）
+    if (!t.openedChests) t.openedChests = {};
+    return t;
   }
 
   function unlocked(state) {
@@ -78,7 +81,8 @@
   }
 
   /* 金币散布：沿可走陆地确定性采样 + 一条从村庄指向森林的引导轨迹 */
-  function planCoins(terrain, villageCenter, forestCenter, count) {
+  function planCoins(terrain, villageCenter, forestCenter, count, spawnPoint) {
+    var spawn = spawnPoint || [villageCenter[0], villageCenter[1] + 4]; // 默认出生点（村庄南侧）
     var out = [];
     var used = {};
     var reach = reachSet(terrain, villageCenter);
@@ -89,6 +93,9 @@
       if (hh < 0.8 || hh > 4.2) return false;
       var gi = Math.round(wx - terrain.x0), gj = Math.round(wz - terrain.z0);
       if (!reach[gi + ',' + gj]) return false; // 与村庄陆地不连通（隔水）→ 不放
+      // 出生点 3 格内不放币（否则故事卡还没关就被磁铁吸走）
+      var sdx = wx - spawn[0], sdz = wz - spawn[1];
+      if (Math.sqrt(sdx * sdx + sdz * sdz) < 3) return false;
       used[key] = true;
       out.push({ x: wx, z: wz, y: Math.floor(hh) });
       return true;
@@ -137,6 +144,10 @@
 
   GB.onboard = {
     GOALS: GOALS,
+    isPicked: function (state, x, z) { return !!(ensure(state).picked || {})[Math.round(x) + ',' + Math.round(z)]; },
+    markPicked: function (state, x, z) { ensure(state).picked[Math.round(x) + ',' + Math.round(z)] = 1; },
+    isChestOpened: function (state, x, z) { return !!(ensure(state).openedChests || {})[Math.round(x) + ',' + Math.round(z)]; },
+    markChestOpened: function (state, x, z) { ensure(state).openedChests[Math.round(x) + ',' + Math.round(z)] = 1; },
     reachSet: reachSet,
     reachable: reachable,
     ensure: ensure,

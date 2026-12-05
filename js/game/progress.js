@@ -23,7 +23,7 @@
       customWords: [],      // 家长注入
       walls: {},            // passageId -> [blank numbers done]
       built: [],            // 自由建造的方块 [{x,y,z,c}]
-      tutorial: { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0 }, // 新手引导
+      tutorial: { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0, picked: {}, openedChests: {} }, // 新手引导
       story: { introSeen: false, lore: {} }, // 故事：开场是否看过 + 各区域故事是否已展示
       village: { smithy: true, library: false, post: false, ship: false },
       settings: { sound: true, tts: true, restReminder: true },
@@ -64,7 +64,11 @@
   function save(state) {
     var store = storage();
     if (!store) return false;
-    try { store.setItem(KEY, JSON.stringify(state)); return true; }
+    try {
+      state.lastSeen = Date.now(); // 家长后台"总游玩"要用
+      store.setItem(KEY, JSON.stringify(state));
+      return true;
+    }
     catch (e) { return false; } // 隐私模式/空间满
   }
 

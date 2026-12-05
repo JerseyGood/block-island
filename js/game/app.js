@@ -51,8 +51,18 @@
 
     // 键盘快捷键：M 开地图 · B 切建造（键盘玩家的 HUD 按钮等价物）
     var selfKeys = this;
+    // 世界暂停时（战斗/面板）仍推进战斗计时，避免引信冻结
+    this.world.onPauseFrame = function (dt) { selfKeys._battleTick(dt); };
     this._hotkeyHandler = function (e) {
-      if (selfKeys._mapOpen || selfKeys.activeBattleUI) return; // 面板已开时不抢键
+      // 战斗中：Escape 逃跑（给孩子一个出口，防止不会答就卡死）
+      if (selfKeys.activeBattleUI) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          try { selfKeys.activeBattleUI.battle.escaped(); } catch (err) {}
+        }
+        return;
+      }
+      if (selfKeys._mapOpen) return; // 面板已开时不抢键
       var k = e.key.toLowerCase();
       if (k === 'm') { selfKeys.openMap(); e.preventDefault(); }
       else if (k === 'b') { selfKeys.toggleBuild(); e.preventDefault(); }
@@ -66,14 +76,25 @@
     GB.app = this;
   }
 
+  /* 战斗计时（引信/COMBO）：世界暂停时也要跑，否则引信会冻结 → 软锁 */
+  App.prototype._battleTick = function (dt) {
+    if (this.activeBattleUI && this.activeBattleUI.battle) {
+      this.activeBattleUI.battle.tick(dt);
+      this.activeBattleUI.updateFuse();
+    }
+  };
+
   App.prototype.introTip = function () {
     var self = this;
     var tip = document.createElement('div');
     tip.style.cssText = 'position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:50;' +
       'background:rgba(20,20,20,.88);border:3px solid #000;border-radius:8px;color:#fff;' +
       'padding:10px 18px;font-size:15px;font-weight:600;max-width:340px;text-align:center';
-    tip.innerHTML = '🦜 欢迎来到方块岛！<br><span style="font-weight:400;font-size:13px;color:#ccc">' +
-      '走近词兽开始战斗 · 走到石墙修墙 · 点右上角🗺看地图</span>';
+    var locked = !GB.onboard.unlocked(this.state);
+    var tipBody = locked
+      ? '先找 🧙 长者对话 · 捡金币 · 开宝箱<br>完成后武器充能，词兽就会苏醒'
+      : '走近词兽开始战斗 · 走到石墙修墙 · 点右上角 🗺 看地图';
+    tip.innerHTML = '🦜 欢迎来到方块岛！<br><span style="font-weight:400;font-size:13px;color:#ccc">' + tipBody + '</span>';
     this.container.appendChild(tip);
     setTimeout(function () {
       tip.style.transition = 'opacity .6s';
@@ -92,15 +113,15 @@
 
   /* ---------- 区域切换 ---------- */
   App.prototype.enterZone = function (zoneId) {
+    var zone = GB.quests.zoneById(zoneId);
+    if (!zone) return false;
+    if (!GB.quests.isUnlocked(zone, this.state.stars)) return false;
+    // 主题 / 区域故事：仅在真正进入后应用（锁区失败不消耗 lore）
     if (this.world && this.world.setZoneTheme) this.world.setZoneTheme(zoneId);
-    // 区域首次进入的世界观小故事（一句话，不打断）
     if (GB.story) {
       var lore = GB.story.zoneLore(this.state, zoneId);
       if (lore) { var self0 = this; setTimeout(function () { self0.celebrate('📖 ' + lore); }, 600); }
     }
-    var zone = GB.quests.zoneById(zoneId);
-    if (!zone) return false;
-    if (!GB.quests.isUnlocked(zone, this.state.stars)) return false;
 
     // 清掉旧词兽
     this.beasts.forEach(function (b) { if (!b.dead) b.die(); });
@@ -206,11 +227,12 @@
 
   /* ---------- 新手引导 ---------- */
   App.prototype._setupOnboardWorld = function () {
-    var world = this.world, v = GB.quests.VILLAGE_CENTER;
+    var world = this.world, v = GB.quests.VILLAGE_CENTER, self_state = this.state;
     var managed = { coins: [], chests: [], npc: null };
     var fc = (GB.quests.zoneById('forest') || { center: [-8, -9] }).center;
-    var plan = GB.onboard.planCoins(this.world.terrain, v, fc, 42);
+    var plan = GB.onboard.planCoins(this.world.terrain, v, fc, 26, [v[0], v[1] + 4]);
     plan.forEach(function (c) {
+      if (GB.onboard.isPicked(self_state, c.x, c.z)) return; // 已拾取的不再刷新（防刷资源）
       var o = { type: 'coin', gold: Math.random() < 0.18, position: { x: c.x, y: Math.max(0.35, c.y), z: c.z }, phase: Math.random() * 6.28, taken: false };
       world.scene.add(o);
       managed.coins.push(o);
@@ -226,6 +248,7 @@
           }
         }
       }
+      if (GB.onboard.isChestOpened(self_state, spot[0], spot[1])) { var opened = { type: 'chest', position: { x: spot[0], y: Math.max(0.35, Math.floor(world.findGroundY(spot[0], spot[1]))), z: spot[1] }, opened: true }; world.scene.add(opened); return; }
       var o = { type: 'chest', position: { x: spot[0], y: Math.max(0.35, Math.floor(world.findGroundY(spot[0], spot[1]))), z: spot[1] }, opened: false };
       world.scene.add(o);
       managed.chests.push(o);
@@ -290,7 +313,7 @@
       var dx = p.x - c.position.x, dz = p.z - c.position.z;
       var dist = Math.sqrt(dx * dx + dz * dz);
       // 磁铁：2.6 格内金币被吸过来
-      if (dist < 2.6 && dist > 0.6) {
+      if (dist < 2.0 && dist > 0.6) {
         var pull = Math.min(9 * (0.06 + 0.04), 9) * 0.016; // 每帧吸附步进
         c.position.x += dx * pull * 34;
         c.position.z += dz * pull * 34;
@@ -298,6 +321,7 @@
       if (dist < 0.75) {
         c.taken = true;
         self.world.scene.remove(c);
+        GB.onboard.markPicked(self.state, c.position.x, c.position.z);
         var gain = c.gold ? 3 : 1;
         self.state.coins += gain;
         self.tut.coins += gain;
@@ -317,6 +341,7 @@
       var dx = p.x - c.position.x, dz = p.z - c.position.z;
       if (Math.sqrt(dx * dx + dz * dz) < 1.3) {
         c.opened = true;
+        GB.onboard.markChestOpened(self.state, c.position.x, c.position.z);
         self.state.coins += 5;
         self.tut.chests += 1;
         touched = true;
@@ -345,6 +370,13 @@
 
   App.prototype._unlockCeremony = function () {
     var self = this;
+    // 全屏金色闪光 + 轻微缩放（仪式感）
+    var flash = document.createElement('div');
+    flash.style.cssText = 'position:absolute;inset:0;z-index:96;pointer-events:none;background:radial-gradient(circle at 50% 45%, rgba(255,230,140,.95), rgba(255,200,80,.55) 45%, rgba(255,190,60,0) 75%);opacity:0;transition:opacity .28s';
+    this.container.appendChild(flash);
+    requestAnimationFrame(function () { flash.style.opacity = '1'; });
+    setTimeout(function () { flash.style.transition = 'opacity .7s'; flash.style.opacity = '0'; }, 380);
+    setTimeout(function () { flash.remove(); }, 1200);
     this.celebrate('⚔️ 武器充能完成！词兽苏醒了——去战斗吧！');
     if (GB.sfx) GB.sfx.SFX.levelup();
     this._refreshHudChip();
@@ -646,11 +678,7 @@
         this.restBreak();
       }
     }
-    // 引信更新
-    if (this.activeBattleUI && this.activeBattleUI.battle) {
-      this.activeBattleUI.battle.tick(dt);
-      this.activeBattleUI.updateFuse();
-    }
+    this._battleTick(dt);
     // 镜头聚焦战斗怪（2D 等距相机）
     if (this.activeBeast && this.activeBattleUI) {
       var m = this.activeBeast.mesh.position;
