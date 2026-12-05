@@ -2920,7 +2920,7 @@
       var dbg = { total: drawables.length, player: 0, beast: 0, coin: 0, chest: 0, npc: 0, house: 0, tree: 0 };
       drawables.forEach(function (dl) {
         var o = dl.o;
-        if (o.kind) dbg.beast++; else if (o.type === 'coin') dbg.coin++; else if (o.type === 'chest') dbg.chest++;
+        if (o.kind === 'player') dbg.player++; else if (o.kind) dbg.beast++; else if (o.type === 'coin') dbg.coin++; else if (o.type === 'chest') dbg.chest++;
         else if (o.type === 'npc') dbg.npc++; else if (o.type === 'house') dbg.house++; else if (o.type === 'tree') dbg.tree++;
         else dbg.player++;
       });
@@ -2933,6 +2933,7 @@
         else if (o.type === 'coin') drawCoin(ctx, dl.sx, dl.sy, o);
         else if (o.type === 'chest') drawChest(ctx, dl.sx, dl.sy, o);
         else if (o.type === 'npc') drawNPC(ctx, dl.sx, dl.sy, o);
+        else if (o.kind === 'player' || o.type === 'player') drawPlayer(ctx, dl.sx, dl.sy, o);
         else if (o.kind) drawBeast(ctx, dl.sx, dl.sy, o);
         else if (o.type === 'tree') drawTree(ctx, dl.sx, dl.sy, o);
         else if (o.type === 'house') drawHouse(ctx, dl.sx, dl.sy, o);
