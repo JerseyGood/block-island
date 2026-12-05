@@ -45,7 +45,7 @@
   }
 
   /* 网格坐标归一（0.5 对齐体素格） */
-  function snap(v) { return Math.round(v - 0.5) + 0.5; }
+  function snap(v) { return Math.round(v); } // 2D 等距网格：格中心是整数坐标
 
   function BuildMode(app) {
     this.app = app;
@@ -93,16 +93,13 @@
   BuildMode.prototype.frontCell = function () {
     var p = this.app.world.player.position;
     var yaw = this.app.world.player.rotation.y;
-    // facing 数学与 world.js 一致：模型面向 -z
     var fx = p.x - Math.sin(yaw) * 1.2;
     var fz = p.z - Math.cos(yaw) * 1.2;
     var gy = this.app.world.findGroundY(fx, fz);
-    var baseY = Math.floor(gy) + 1;
-    // 已有方块则叠高
     var x = snap(fx), z = snap(fz);
-    var y = baseY;
-    while (this.meshes[x + ',' + y + ',' + z]) y++;
-    return { x: x, y: y, z: z };
+    var y = Math.floor(gy);          // 方块底面 = 该格渲染顶面高度
+    while (this.meshes[x + ',' + y + ',' + z]) y += 2; // 叠放：方块高 2 个 elevation
+    return { x: x, y: y, z: z, ground: gy };
   };
 
   BuildMode.prototype.place = function () {
@@ -112,6 +109,11 @@
       return;
     }
     var cell = this.frontCell();
+    if (cell.ground < 0.55) {
+      this.app.celebrate('💧 水面上放不了砖，走回岸上吧');
+      if (GB.sfx) GB.sfx.SFX.wrong();
+      return;
+    }
     var key = cell.x + ',' + cell.y + ',' + cell.z;
     if (this.meshes[key]) { this.remove(); return; } // 已有块：转为拆除
     var color = COLORS[this.sel].c;
@@ -162,6 +164,30 @@
     return this.app.world.addBlock(cell.x, cell.y, cell.z, '#' + color.toString(16).padStart(6, '0'));
   };
 
+  /* 旧存档迁移：x/z 半格 → 整数；y 按地面重算（旧版方块悬浮 2-3 格） */
+  BuildMode.prototype._migrate = function () {
+    if (!Array.isArray(this.state.built)) this.state.built = [];
+    var self = this;
+    var byCol = {};
+    this.state.built.forEach(function (b) {
+      var x = Math.round(b.x), z = Math.round(b.z);
+      if (x !== b.x || z !== b.z) b.changed = true;
+      (byCol[x + ',' + z] = byCol[x + ',' + z] || []).push({ x: x, z: z, y: b.y, c: b.c });
+    });
+    var out = [];
+    Object.keys(byCol).forEach(function (colKey) {
+      var col = byCol[colKey];
+      col.sort(function (a, b) { return a.y - b.y; });
+      var base = Math.floor(self.app.world.findGroundY(col[0].x, col[0].z));
+      if (base < 0.55) return; // 旧版水上方块直接丢弃
+      col.forEach(function (b, i) {
+        out.push({ x: b.x, y: base + i * 2, z: b.z, c: b.c });
+      });
+    });
+    this.state.built = out;
+    GB.save.save(this.state);
+  };
+
   BuildMode.prototype._refreshCount = function () {
     var el = this.bar.querySelector('#bia-bc');
     if (el) el.textContent = '🪙' + this.state.coins + ' · 块' + this.state.built.length;
@@ -172,8 +198,13 @@
     this.active = true;
     this.bar.style.display = 'flex';
     this._refreshCount();
-    // 复原存档里的方块
+    // 复原存档里的方块（先清理旧网格对象，再按新坐标重建）
     var self = this;
+    Object.keys(this.meshes).forEach(function (k) {
+      try { self.app.world.scene.remove(self.meshes[k]); } catch (e) {}
+    });
+    this.meshes = {};
+    this._migrate();
     this.state.built.forEach(function (b) {
       var key = b.x + ',' + b.y + ',' + b.z;
       if (!self.meshes[key]) self.meshes[key] = self._makeMesh(b, b.c);

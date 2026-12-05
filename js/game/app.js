@@ -422,6 +422,9 @@
     });
     var rewards = GB.quests.rewards(zone.id, beast.revenge);
 
+    // 镜头聚焦：开战即设置（战斗期间世界暂停，帧回调不再执行，不能只靠 frame 里设置）
+    var bm = beast.mesh.position, pp = this.world.player.position;
+    this.world.setFocus((bm.x + pp.x) / 2, (bm.z + pp.z) / 2);
     var ui = new GB.bui.BattleUI(this.container, battle, {
       beastName: BEAST_NAMES[beast.kind],
       rewards: rewards,
@@ -486,6 +489,7 @@
     var self = this;
     this.activeBattleUI = null;
     this.activeBeast = null;
+    this.world.setFocus(null); // 立即把镜头交还玩家（不依赖下一帧）
     if (res.result === 'win') {
       beast.die();
       var rw = res.rewards;

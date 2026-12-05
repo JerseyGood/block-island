@@ -1060,7 +1060,7 @@
   }
 
   /* 网格坐标归一（0.5 对齐体素格） */
-  function snap(v) { return Math.round(v - 0.5) + 0.5; }
+  function snap(v) { return Math.round(v); } // 2D 等距网格：格中心是整数坐标
 
   function BuildMode(app) {
     this.app = app;
@@ -1108,16 +1108,13 @@
   BuildMode.prototype.frontCell = function () {
     var p = this.app.world.player.position;
     var yaw = this.app.world.player.rotation.y;
-    // facing 数学与 world.js 一致：模型面向 -z
     var fx = p.x - Math.sin(yaw) * 1.2;
     var fz = p.z - Math.cos(yaw) * 1.2;
     var gy = this.app.world.findGroundY(fx, fz);
-    var baseY = Math.floor(gy) + 1;
-    // 已有方块则叠高
     var x = snap(fx), z = snap(fz);
-    var y = baseY;
-    while (this.meshes[x + ',' + y + ',' + z]) y++;
-    return { x: x, y: y, z: z };
+    var y = Math.floor(gy);          // 方块底面 = 该格渲染顶面高度
+    while (this.meshes[x + ',' + y + ',' + z]) y += 2; // 叠放：方块高 2 个 elevation
+    return { x: x, y: y, z: z, ground: gy };
   };
 
   BuildMode.prototype.place = function () {
@@ -1127,6 +1124,11 @@
       return;
     }
     var cell = this.frontCell();
+    if (cell.ground < 0.55) {
+      this.app.celebrate('💧 水面上放不了砖，走回岸上吧');
+      if (GB.sfx) GB.sfx.SFX.wrong();
+      return;
+    }
     var key = cell.x + ',' + cell.y + ',' + cell.z;
     if (this.meshes[key]) { this.remove(); return; } // 已有块：转为拆除
     var color = COLORS[this.sel].c;
@@ -1177,6 +1179,30 @@
     return this.app.world.addBlock(cell.x, cell.y, cell.z, '#' + color.toString(16).padStart(6, '0'));
   };
 
+  /* 旧存档迁移：x/z 半格 → 整数；y 按地面重算（旧版方块悬浮 2-3 格） */
+  BuildMode.prototype._migrate = function () {
+    if (!Array.isArray(this.state.built)) this.state.built = [];
+    var self = this;
+    var byCol = {};
+    this.state.built.forEach(function (b) {
+      var x = Math.round(b.x), z = Math.round(b.z);
+      if (x !== b.x || z !== b.z) b.changed = true;
+      (byCol[x + ',' + z] = byCol[x + ',' + z] || []).push({ x: x, z: z, y: b.y, c: b.c });
+    });
+    var out = [];
+    Object.keys(byCol).forEach(function (colKey) {
+      var col = byCol[colKey];
+      col.sort(function (a, b) { return a.y - b.y; });
+      var base = Math.floor(self.app.world.findGroundY(col[0].x, col[0].z));
+      if (base < 0.55) return; // 旧版水上方块直接丢弃
+      col.forEach(function (b, i) {
+        out.push({ x: b.x, y: base + i * 2, z: b.z, c: b.c });
+      });
+    });
+    this.state.built = out;
+    GB.save.save(this.state);
+  };
+
   BuildMode.prototype._refreshCount = function () {
     var el = this.bar.querySelector('#bia-bc');
     if (el) el.textContent = '🪙' + this.state.coins + ' · 块' + this.state.built.length;
@@ -1187,8 +1213,13 @@
     this.active = true;
     this.bar.style.display = 'flex';
     this._refreshCount();
-    // 复原存档里的方块
+    // 复原存档里的方块（先清理旧网格对象，再按新坐标重建）
     var self = this;
+    Object.keys(this.meshes).forEach(function (k) {
+      try { self.app.world.scene.remove(self.meshes[k]); } catch (e) {}
+    });
+    this.meshes = {};
+    this._migrate();
     this.state.built.forEach(function (b) {
       var key = b.x + ',' + b.y + ',' + b.z;
       if (!self.meshes[key]) self.meshes[key] = self._makeMesh(b, b.c);
@@ -2304,7 +2335,7 @@
 
   function drawBlock(ctx, sx, sy, ent) {
     // 自由建造方块：等距小立方
-    var s = 0.9, hw = TW2 * s, hh = TH2 * s, hgt = 26;
+    var s = 0.9, hw = TW2 * s, hh = TH2 * s, hgt = ELEV * 2;
     var top = sy - hgt;
     ctx.fillStyle = shade(ent.colorHex, 0.62);
     ctx.beginPath();
@@ -2778,7 +2809,7 @@
     if (opts.joystick !== false) joystick = setupJoystick();
 
     /* ---------- 更新 ---------- */
-    var facingX = 1, walkPhase = 0;
+    var facingX = 1, walkPhase = 0, lastDx = 0, lastDz = 1;
     var SPEED = 4.2;
     var focus = null; // 战斗时镜头聚焦中点
 
@@ -2799,7 +2830,10 @@
         walkPhase += dt * 9 * mag;
         var sdx = mx - mz; // 屏幕水平方向
         if (Math.abs(sdx) > 0.1) facingX = sdx > 0 ? 1 : -1;
+        if (Math.hypot(mx, mz) > 0.1) { lastDx = mx; lastDz = mz; }
       }
+      // 世界朝向（yaw）：建造模式"面前一格"依赖它（此前从未更新 → 永远朝同一方向放砖）
+      player.rotation.y = Math.atan2(-lastDx, -lastDz);
       player.facingX = facingX;
       player.walkPhase = walkPhase;
       player.position.y = Math.max(0.2, Math.floor(terrain.heightAt(player.position.x, player.position.z)));
@@ -2868,7 +2902,7 @@
       })();
       dynamicSprites.forEach(function (o) {
         var p = o.position;
-        var sc = entityScreen(p, o.type === 'block' ? (p.y || 0) + 1 : (p.y || 0));
+        var sc = entityScreen(p, o.type === 'block' ? (p.y || 0) : (p.y || 0));
         drawables.push({ depth: p.x + p.z, sx: sc.sx, sy: sc.sy, o: o });
       });
       staticProps.forEach(function (p) {
@@ -4961,6 +4995,9 @@
     });
     var rewards = GB.quests.rewards(zone.id, beast.revenge);
 
+    // 镜头聚焦：开战即设置（战斗期间世界暂停，帧回调不再执行，不能只靠 frame 里设置）
+    var bm = beast.mesh.position, pp = this.world.player.position;
+    this.world.setFocus((bm.x + pp.x) / 2, (bm.z + pp.z) / 2);
     var ui = new GB.bui.BattleUI(this.container, battle, {
       beastName: BEAST_NAMES[beast.kind],
       rewards: rewards,
@@ -5025,6 +5062,7 @@
     var self = this;
     this.activeBattleUI = null;
     this.activeBeast = null;
+    this.world.setFocus(null); // 立即把镜头交还玩家（不依赖下一帧）
     if (res.result === 'win') {
       beast.die();
       var rw = res.rewards;

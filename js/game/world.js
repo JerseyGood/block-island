@@ -439,7 +439,7 @@
 
   function drawBlock(ctx, sx, sy, ent) {
     // 自由建造方块：等距小立方
-    var s = 0.9, hw = TW2 * s, hh = TH2 * s, hgt = 26;
+    var s = 0.9, hw = TW2 * s, hh = TH2 * s, hgt = ELEV * 2;
     var top = sy - hgt;
     ctx.fillStyle = shade(ent.colorHex, 0.62);
     ctx.beginPath();
@@ -913,7 +913,7 @@
     if (opts.joystick !== false) joystick = setupJoystick();
 
     /* ---------- 更新 ---------- */
-    var facingX = 1, walkPhase = 0;
+    var facingX = 1, walkPhase = 0, lastDx = 0, lastDz = 1;
     var SPEED = 4.2;
     var focus = null; // 战斗时镜头聚焦中点
 
@@ -934,7 +934,10 @@
         walkPhase += dt * 9 * mag;
         var sdx = mx - mz; // 屏幕水平方向
         if (Math.abs(sdx) > 0.1) facingX = sdx > 0 ? 1 : -1;
+        if (Math.hypot(mx, mz) > 0.1) { lastDx = mx; lastDz = mz; }
       }
+      // 世界朝向（yaw）：建造模式"面前一格"依赖它（此前从未更新 → 永远朝同一方向放砖）
+      player.rotation.y = Math.atan2(-lastDx, -lastDz);
       player.facingX = facingX;
       player.walkPhase = walkPhase;
       player.position.y = Math.max(0.2, Math.floor(terrain.heightAt(player.position.x, player.position.z)));
@@ -1003,7 +1006,7 @@
       })();
       dynamicSprites.forEach(function (o) {
         var p = o.position;
-        var sc = entityScreen(p, o.type === 'block' ? (p.y || 0) + 1 : (p.y || 0));
+        var sc = entityScreen(p, o.type === 'block' ? (p.y || 0) : (p.y || 0));
         drawables.push({ depth: p.x + p.z, sx: sc.sx, sy: sc.sy, o: o });
       });
       staticProps.forEach(function (p) {
