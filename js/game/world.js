@@ -66,7 +66,8 @@
 
   /* ---------- 地形预渲染（一次性烘焙整座岛） ---------- */
   /* 背景：渐变天空 + 远山剪影 + 云 + 阳光光晕 */
-  function drawBackdrop(ctx, w, h, t, theme) {
+  function drawBackdrop(ctx, w, h, tMs, theme) {
+    var t = (tMs || 0) / 1000; // 循环传入毫秒时间戳 → 转秒（否则云/粒子快 1000 倍）
     var sky = theme && theme.sky || ['#9ED2EA', '#CFEBF4', '#F2F7EC'];
     var grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, sky[0]); grad.addColorStop(0.5, sky[1]); grad.addColorStop(1, sky[2]);
@@ -89,9 +90,9 @@
     ctx.closePath(); ctx.fill();
     // 云
     for (var k = 0; k < 3; k++) {
-      var cx = ((k * 260 + t * 6) % (w + 240)) - 120;
+      var cx = ((k * 260 + t * 5) % (w + 240)) - 120;
       var cy = h * 0.10 + k * h * 0.07;
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.fillStyle = 'rgba(255,255,255,0.62)';
       ctx.beginPath(); ctx.ellipse(cx, cy, 44, 13, 0, 0, 6.3); ctx.fill();
       ctx.beginPath(); ctx.ellipse(cx + 22, cy - 8, 26, 11, 0, 0, 6.3); ctx.fill();
       ctx.beginPath(); ctx.ellipse(cx - 20, cy + 3, 20, 8, 0, 0, 6.3); ctx.fill();
@@ -105,7 +106,8 @@
   }
 
   /* 区域粒子：萤火虫/落雪/火星/浮尘/蝴蝶/细沙闪光 */
-  function drawAmbient(ctx, w, h, t, theme) {
+  function drawAmbient(ctx, w, h, tMs, theme) {
+    var t = (tMs || 0) / 1000; // 同上：毫秒 → 秒
     var kind = theme && theme.particle || 'butterfly';
     var i, n, x, y;
     if (kind === 'firefly') {
