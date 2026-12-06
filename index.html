@@ -53,6 +53,7 @@
   <button class="mc-btn" id="btn-start">⚓ 开始冒险</button>
   <button class="mc-btn ghost parent-corner" id="btn-parent">👨‍👩‍👧 家长面板</button>
   <button class="mc-btn ghost" id="btn-story" style="font-size:14px;padding:8px 18px">📖 故事背景</button>
+  <button class="mc-btn ghost" id="btn-help" style="font-size:14px;padding:8px 18px">❓ 怎么玩</button>
   <div class="start-foot">9-10 岁 · AEIS P4/P5 + PET B1 备考 · 存档自动保存在本机</div>
 </div>
 <div id="game"></div>
@@ -117,6 +118,10 @@
     setTimeout(function () {
       if (GB.app && GB.story) GB.story.playIntro(GB.app);
     }, 400);
+  });
+  document.getElementById('btn-help').addEventListener('click', function () {
+    if (!app) start();
+    setTimeout(function () { if (GB.app && GB.app.openHelp) GB.app.openHelp(); }, 400);
   });
   document.getElementById('btn-parent').addEventListener('click', function () {
     GB.parent.openParentPanel(document.body);

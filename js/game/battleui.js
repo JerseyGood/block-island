@@ -114,6 +114,7 @@
     '.bia-hud.hearts{top:10px;left:10px}',
     '.bia-hud.zone{top:54px;left:10px;font-size:12px;padding:5px 10px}',
     '.bia-mapbtn{top:54px;right:10px;font-size:13px;padding:6px 10px}',
+    '#bia-helpbtn{top:160px;right:10px}',
     '}',
     /* 新手任务卡（类样式：允许竖屏媒体查询覆盖内联） */
     '.bia-tutchip{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:42;',
@@ -179,6 +180,13 @@
       GB.app.toggleBuild();
     };
     container.appendChild(buildBtn);
+    var helpBtn = document.createElement('button');
+    helpBtn.className = 'bia-mapbtn';
+    helpBtn.style.top = '160px';
+    helpBtn.textContent = '❓ 玩法';
+    helpBtn.id = 'bia-helpbtn';
+    helpBtn.onclick = function () { if (GB.app && GB.app.openHelp) GB.app.openHelp(); };
+    container.appendChild(helpBtn);
     var xp = document.createElement('div');
     xp.className = 'bia-xp';
     xp.innerHTML = '<i style="width:' + (GB.save.xpIntoLevel(state.xp)) + '%"></i>';

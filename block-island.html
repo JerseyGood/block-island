@@ -50,6 +50,7 @@
   <button class="mc-btn" id="btn-start">⚓ 开始冒险</button>
   <button class="mc-btn ghost parent-corner" id="btn-parent">👨‍👩‍👧 家长面板</button>
   <button class="mc-btn ghost" id="btn-story" style="font-size:14px;padding:8px 18px">📖 故事背景</button>
+  <button class="mc-btn ghost" id="btn-help" style="font-size:14px;padding:8px 18px">❓ 怎么玩</button>
   <div class="start-foot">9-10 岁 · AEIS P4/P5 + PET B1 备考 · 存档自动保存在本机（单文件离线版）</div>
 </div>
 <div id="game"></div>
@@ -3377,6 +3378,7 @@
     '.bia-hud.hearts{top:10px;left:10px}',
     '.bia-hud.zone{top:54px;left:10px;font-size:12px;padding:5px 10px}',
     '.bia-mapbtn{top:54px;right:10px;font-size:13px;padding:6px 10px}',
+    '#bia-helpbtn{top:160px;right:10px}',
     '}',
     /* 新手任务卡（类样式：允许竖屏媒体查询覆盖内联） */
     '.bia-tutchip{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:42;',
@@ -3442,6 +3444,13 @@
       GB.app.toggleBuild();
     };
     container.appendChild(buildBtn);
+    var helpBtn = document.createElement('button');
+    helpBtn.className = 'bia-mapbtn';
+    helpBtn.style.top = '160px';
+    helpBtn.textContent = '❓ 玩法';
+    helpBtn.id = 'bia-helpbtn';
+    helpBtn.onclick = function () { if (GB.app && GB.app.openHelp) GB.app.openHelp(); };
+    container.appendChild(helpBtn);
     var xp = document.createElement('div');
     xp.className = 'bia-xp';
     xp.innerHTML = '<i style="width:' + (GB.save.xpIntoLevel(state.xp)) + '%"></i>';
@@ -4797,6 +4806,7 @@
       if (selfKeys._mapOpen) return; // 面板已开时不抢键
       var k = e.key.toLowerCase();
       if (k === 'm') { selfKeys.openMap(); e.preventDefault(); }
+      else if (k === 'h') { selfKeys.openHelp(); e.preventDefault(); }
       else if (k === 'b') { selfKeys.toggleBuild(); e.preventDefault(); }
     };
     window.addEventListener('keydown', this._hotkeyHandler);
@@ -4960,6 +4970,43 @@
   App.prototype._makeWallMesh = function (x, z) {
     // 2D 版：石墙堆由 world.addWallProp 绘制（返回带 remove() 的句柄）
     return this.world.addWallProp(x, z);
+  };
+
+  /* ---------- 玩法帮助面板（给孩子的操作说明） ---------- */
+  App.prototype.openHelp = function () {
+    if (this._helpEl) { this._helpEl.remove(); this._helpEl = null; return; }
+    var rows = [
+      ['👣', '走路', '按住屏幕拖动（出现摇杆）· 键盘 WASD / 方向键'],
+      ['🪙', '捡金币', '走过去自动吸过来 · 金币每天刷新'],
+      ['🎁', '开宝箱', '走到宝箱旁边自动打开（+5 金币）'],
+      ['🧙', '找长者', '走近自动说话 · 点他本人可以再听一句'],
+      ['🧱', '修石墙', '走到村庄石堆自动弹完形填空，答对 12 空修好一堵'],
+      ['👾', '打词兽', '走近自动开打 · 点下面词块或按 1/2/3/4 · Esc 逃跑'],
+      ['🗺', '看地图', '右上角地图 / 按 M · 灰的区域是锁住的'],
+      ['🏗', '自由建造', '右上角建造 / 按 B · 选颜色 → 放砖（1 金币）'],
+      ['🎯', '跟着任务走', '屏幕顶部任务卡一直告诉你下一步 · 点它开地图']
+    ];
+    var el = document.createElement('div');
+    el.style.cssText = 'position:absolute;inset:0;z-index:93;background:rgba(12,12,20,.78);display:flex;' +
+      'align-items:center;justify-content:center;padding:16px';
+    el.innerHTML = '<div style="background:#F7EDD3;border:4px solid #2C2C2C;border-radius:10px;' +
+      'box-shadow:8px 8px 0 rgba(0,0,0,.4);max-width:520px;width:94%;max-height:88%;overflow:auto;padding:18px 20px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
+      '<div style="font-family:Fredoka,sans-serif;font-weight:800;font-size:20px;color:#2C2C2C">❓ 怎么玩</div>' +
+      '<button id="bia-help-close" style="font-family:Fredoka,sans-serif;font-weight:700;font-size:16px;' +
+      'padding:6px 14px;background:#E8871E;color:#fff;border:3px solid #2C2C2C;border-radius:8px;' +
+      'box-shadow:3px 3px 0 #2C2C2C;cursor:pointer">知道了</button></div>' +
+      rows.map(function (r) {
+        return '<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:2px dashed rgba(90,70,40,.25)">' +
+          '<div style="font-size:22px;line-height:1">' + r[0] + '</div>' +
+          '<div><div style="font-weight:800;font-size:15px;color:#2C2C2C">' + r[1] + '</div>' +
+          '<div style="font-size:13.5px;color:#5a5142;font-weight:600">' + r[2] + '</div></div></div>';
+      }).join('') + '</div>';
+    this.container.appendChild(el);
+    this._helpEl = el;
+    var self = this;
+    el.querySelector('#bia-help-close').onclick = function () { el.remove(); self._helpEl = null; };
+    el.onclick = function (e) { if (e.target === el) { el.remove(); self._helpEl = null; } };
   };
 
   /* ---------- 每日刷新：金币第二天重新出现（避免"金币捡完就没事做"） ---------- */
@@ -5635,6 +5682,10 @@
     setTimeout(function () {
       if (GB.app && GB.story) GB.story.playIntro(GB.app);
     }, 400);
+  });
+  document.getElementById('btn-help').addEventListener('click', function () {
+    if (!app) start();
+    setTimeout(function () { if (GB.app && GB.app.openHelp) GB.app.openHelp(); }, 400);
   });
   document.getElementById('btn-parent').addEventListener('click', function () {
     GB.parent.openParentPanel(document.body);
