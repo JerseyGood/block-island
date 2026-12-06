@@ -47,6 +47,7 @@
   </div>
   <button class="mc-btn" id="btn-start">⚓ 开始冒险</button>
   <button class="mc-btn ghost parent-corner" id="btn-parent">👨‍👩‍👧 家长面板</button>
+  <button class="mc-btn ghost" id="btn-story" style="font-size:14px;padding:8px 18px">📖 故事背景</button>
   <div class="start-foot">9-10 岁 · AEIS P4/P5 + PET B1 备考 · 存档自动保存在本机</div>
 </div>
 <div id="game"></div>
@@ -100,6 +101,18 @@
   }
 
   document.getElementById('btn-start').addEventListener('click', start);
+  /* 重看开场故事：先确保游戏已初始化（故事面板挂在游戏容器上） */
+  document.getElementById('btn-story').addEventListener('click', function () {
+    if (app) { if (GB.story) GB.story.playIntro(GB.app); return; }
+    // 先标记"看过"抑制开局自动播放，再手动播放一次，避免两层故事叠加
+    var pre = GB.save.load(Date.now());
+    GB.story.ensure(pre).introSeen = true;
+    GB.save.save(pre);
+    start();
+    setTimeout(function () {
+      if (GB.app && GB.story) GB.story.playIntro(GB.app);
+    }, 400);
+  });
   document.getElementById('btn-parent').addEventListener('click', function () {
     GB.parent.openParentPanel(document.body);
   });

@@ -125,6 +125,12 @@
       '<textarea class="bia-words-input" id="bia-save-box" placeholder="导出后这里会出现存档代码，复制发给另一台设备；新设备粘贴代码后点「导入存档」" style="margin-top:10px;min-height:90px"></textarea>' +
       '<div class="bia-p-note">存档只存本机（浏览器 localStorage）。换电脑/iPad 时用「导出→微信发给自己→在新设备导入」即可续玩，进度不丢。</div></div>' +
 
+      '<div class="bia-p-card"><h3>📖 故事与新手引导</h3>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+      '<button class="bia-p-btn" id="bia-replay-story" style="background:#7B5CC6">🎬 重看开场故事</button>' +
+      '<button class="bia-p-btn" id="bia-reset-tutorial" style="background:#E8871E">🧭 重玩新手引导</button></div>' +
+      '<div class="bia-p-note">重看故事会从头播放三幕（可跳过）；重玩新手引导会把金币/宝箱/长者任务重置为未完成（金币和进度不清）。</div></div>' +
+
       '<div class="bia-p-card"><h3>⚙️ 设置</h3>' +
       '<div class="bia-rvrow"><span class="w" style="font-size:14px">⏰ 25 分钟休息提醒</span>' +
       '<button class="bia-p-btn" id="bia-rest-toggle" style="margin:0 0 0 auto;font-size:13px;padding:6px 14px;' + (state.settings.restReminder === false ? 'background:#8a857a">已关闭' : 'background:#3E9B4F">已开启') + '</button></div>' +
@@ -175,6 +181,22 @@
         alert('导入成功！点击确定重新加载。');
         location.reload();
       } catch (e) { alert('导入失败：存档代码无效（' + e.message + '）'); }
+    };
+
+    el.querySelector('#bia-replay-story').onclick = function () {
+      el.remove();
+      if (GB.app && GB.story) {
+        GB.story.ensure(GB.app.state).introSeen = false;
+        GB.save.save(GB.app.state);
+        GB.story.playIntro(GB.app);
+      }
+    };
+    el.querySelector('#bia-reset-tutorial').onclick = function () {
+      var s = GB.app ? GB.app.state : GB.save.load(Date.now());
+      s.tutorial = { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0, picked: {}, openedChests: {} };
+      GB.save.save(s);
+      el.remove();
+      alert('新手引导已重置，刷新页面后重新开始（金币和进度保留）。');
     };
 
     el.querySelector('#bia-p-wipe').onclick = function () {

@@ -44,6 +44,7 @@
   </div>
   <button class="mc-btn" id="btn-start">⚓ 开始冒险</button>
   <button class="mc-btn ghost parent-corner" id="btn-parent">👨‍👩‍👧 家长面板</button>
+  <button class="mc-btn ghost" id="btn-story" style="font-size:14px;padding:8px 18px">📖 故事背景</button>
   <div class="start-foot">9-10 岁 · AEIS P4/P5 + PET B1 备考 · 存档自动保存在本机（单文件离线版）</div>
 </div>
 <div id="game"></div>
@@ -4362,6 +4363,12 @@
       '<textarea class="bia-words-input" id="bia-save-box" placeholder="导出后这里会出现存档代码，复制发给另一台设备；新设备粘贴代码后点「导入存档」" style="margin-top:10px;min-height:90px"></textarea>' +
       '<div class="bia-p-note">存档只存本机（浏览器 localStorage）。换电脑/iPad 时用「导出→微信发给自己→在新设备导入」即可续玩，进度不丢。</div></div>' +
 
+      '<div class="bia-p-card"><h3>📖 故事与新手引导</h3>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+      '<button class="bia-p-btn" id="bia-replay-story" style="background:#7B5CC6">🎬 重看开场故事</button>' +
+      '<button class="bia-p-btn" id="bia-reset-tutorial" style="background:#E8871E">🧭 重玩新手引导</button></div>' +
+      '<div class="bia-p-note">重看故事会从头播放三幕（可跳过）；重玩新手引导会把金币/宝箱/长者任务重置为未完成（金币和进度不清）。</div></div>' +
+
       '<div class="bia-p-card"><h3>⚙️ 设置</h3>' +
       '<div class="bia-rvrow"><span class="w" style="font-size:14px">⏰ 25 分钟休息提醒</span>' +
       '<button class="bia-p-btn" id="bia-rest-toggle" style="margin:0 0 0 auto;font-size:13px;padding:6px 14px;' + (state.settings.restReminder === false ? 'background:#8a857a">已关闭' : 'background:#3E9B4F">已开启') + '</button></div>' +
@@ -4412,6 +4419,22 @@
         alert('导入成功！点击确定重新加载。');
         location.reload();
       } catch (e) { alert('导入失败：存档代码无效（' + e.message + '）'); }
+    };
+
+    el.querySelector('#bia-replay-story').onclick = function () {
+      el.remove();
+      if (GB.app && GB.story) {
+        GB.story.ensure(GB.app.state).introSeen = false;
+        GB.save.save(GB.app.state);
+        GB.story.playIntro(GB.app);
+      }
+    };
+    el.querySelector('#bia-reset-tutorial').onclick = function () {
+      var s = GB.app ? GB.app.state : GB.save.load(Date.now());
+      s.tutorial = { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0, picked: {}, openedChests: {} };
+      GB.save.save(s);
+      el.remove();
+      alert('新手引导已重置，刷新页面后重新开始（金币和进度保留）。');
     };
 
     el.querySelector('#bia-p-wipe').onclick = function () {
@@ -4544,12 +4567,20 @@
 
   /* 开场三幕：可跳过、不阻塞游戏（overlay pointer-events 仅卡片可点） */
   function maybeShowIntro(app) {
+    var story = ensure(app.state);
+    if (story.introSeen) return false;
+    return playIntro(app);
+  }
+
+  /* 强制播放开场故事（开始界面/家长面板"重看"用） */
+  function playIntro(app, container) {
+    // 防重复：已有故事层时不再叠加（否则点"故事背景"会同时出现两层）
+    if (root.document && root.document.querySelector('.bia-story-overlay')) return false;
     var state = app.state;
     var story = ensure(state);
-    if (story.introSeen) return false;
     injectCSS();
     var idx = 0;
-    var container = app.container;
+    var container = container || app.container;
     var overlay = document.createElement('div');
     overlay.className = 'bia-story-overlay';
     container.appendChild(overlay);
@@ -4620,6 +4651,7 @@
     STORY: STORY,
     ensure: ensure,
     maybeShowIntro: maybeShowIntro,
+    playIntro: playIntro,
     zoneLore: zoneLore
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GB;
@@ -5390,6 +5422,18 @@
   }
 
   document.getElementById('btn-start').addEventListener('click', start);
+  /* 重看开场故事：先确保游戏已初始化（故事面板挂在游戏容器上） */
+  document.getElementById('btn-story').addEventListener('click', function () {
+    if (app) { if (GB.story) GB.story.playIntro(GB.app); return; }
+    // 先标记"看过"抑制开局自动播放，再手动播放一次，避免两层故事叠加
+    var pre = GB.save.load(Date.now());
+    GB.story.ensure(pre).introSeen = true;
+    GB.save.save(pre);
+    start();
+    setTimeout(function () {
+      if (GB.app && GB.story) GB.story.playIntro(GB.app);
+    }, 400);
+  });
   document.getElementById('btn-parent').addEventListener('click', function () {
     GB.parent.openParentPanel(document.body);
   });

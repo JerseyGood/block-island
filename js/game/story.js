@@ -90,12 +90,20 @@
 
   /* 开场三幕：可跳过、不阻塞游戏（overlay pointer-events 仅卡片可点） */
   function maybeShowIntro(app) {
+    var story = ensure(app.state);
+    if (story.introSeen) return false;
+    return playIntro(app);
+  }
+
+  /* 强制播放开场故事（开始界面/家长面板"重看"用） */
+  function playIntro(app, container) {
+    // 防重复：已有故事层时不再叠加（否则点"故事背景"会同时出现两层）
+    if (root.document && root.document.querySelector('.bia-story-overlay')) return false;
     var state = app.state;
     var story = ensure(state);
-    if (story.introSeen) return false;
     injectCSS();
     var idx = 0;
-    var container = app.container;
+    var container = container || app.container;
     var overlay = document.createElement('div');
     overlay.className = 'bia-story-overlay';
     container.appendChild(overlay);
@@ -166,6 +174,7 @@
     STORY: STORY,
     ensure: ensure,
     maybeShowIntro: maybeShowIntro,
+    playIntro: playIntro,
     zoneLore: zoneLore
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GB;
