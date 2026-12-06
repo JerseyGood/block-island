@@ -238,6 +238,7 @@
     var lines = GB.story.STORY.elder;
     var line = first ? lines.first : lines.more[(this._elderIdx = ((this._elderIdx || 0) + 1) % lines.more.length)];
     this.celebrate('🧙 长者：' + line, 5200);
+    this._elderLastAt = Date.now();
   };
 
   /* 点击/轻触长者：重听一句（不需要精确点击，靠近即可） */
@@ -254,9 +255,13 @@
       if (e.target && e.target.tagName === 'BUTTON') return;
       var npc = self._onboardSprites && self._onboardSprites.npc;
       if (!npc) return;
+      // ① 直接点到长者身上（画面坐标 ±70px）→ 说话
+      var sc = self.world.screenOf(npc.position.x, npc.position.z, npc.position.y);
+      var dxp = e.clientX - sc.sx, dyp = e.clientY - (sc.sy - 40);
+      if (dxp * dxp + dyp * dyp < 70 * 70) { self._elderSay(false); return; }
+      // ② 否则：玩家已经站在长者身边（2.2 格内）也算
       var p = self.world.player.position;
-      var d = Math.hypot(p.x - npc.position.x, p.z - npc.position.z);
-      if (d < 2.2) self._elderSay(false);
+      if (Math.hypot(p.x - npc.position.x, p.z - npc.position.z) < 2.2) self._elderSay(false);
     }, { passive: true });
   };
 
@@ -384,6 +389,11 @@
       }
     });
     var npc = this._onboardSprites.npc;
+    // 首次：走近触发引导对话；之后：每次靠近（9 秒冷却）都能再聊一句
+    if (npc && this.tut.npc && Date.now() - (this._elderLastAt || 0) > 9000) {
+      var dEn = Math.hypot(p.x - npc.position.x, p.z - npc.position.z);
+      if (dEn < 2.0) this._elderSay(false);
+    }
     if (npc && !this.tut.npc) {
       var dxn = p.x - npc.position.x, dzn = p.z - npc.position.z;
       if (Math.sqrt(dxn * dxn + dzn * dzn) < 1.8) {
