@@ -893,27 +893,44 @@
 
     var input = { x: 0, z: 0 };
     var joystick = null;
+    /* 浮动摇杆：按住画面任意位置拖动（修复：旧版摇杆 display:none 且自己才监听触摸 → 触屏永远无法激活） */
     function setupJoystick() {
       var stick = document.createElement('div');
       stick.id = 'joystick';
       stick.innerHTML = '<div id="joystick-knob"></div>';
       document.body.appendChild(stick);
       var knob = stick.querySelector('#joystick-knob');
-      var active = false, baseX = 0, baseY = 0;
+      var active = false, baseX = 0, baseY = 0, pointerId = null;
+
+      function isControl(el) {
+        // 点在按钮/面板/HUD 上时不启动摇杆
+        while (el && el !== container) {
+          if (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ||
+              el.tagName === 'A' || (el.className && typeof el.className === 'string' &&
+              /bia-(mapbtn|buildbtn|tile|wallopt|p-|story|buildbar|mappanel|wallpanel|qpanel|mission|tower|parent|hud)/.test(el.className))) {
+            return true;
+          }
+          el = el.parentElement;
+        }
+        return false;
+      }
+
       function onStart(e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (isControl(e.target)) return;
         e.preventDefault();
-        var t = e.touches ? e.touches[0] : e;
-        baseX = t.clientX; baseY = t.clientY;
+        pointerId = e.pointerId;
+        baseX = e.clientX; baseY = e.clientY;
         active = true;
         stick.style.left = (baseX - 60) + 'px';
         stick.style.top = (baseY - 60) + 'px';
         stick.classList.add('active');
+        try { container.setPointerCapture && container.setPointerCapture(e.pointerId); } catch (err) {}
       }
       function onMove(e) {
-        if (!active) return;
+        if (!active || (pointerId !== null && e.pointerId !== pointerId)) return;
         e.preventDefault();
-        var t = e.touches ? e.touches[0] : e;
-        var dx = t.clientX - baseX, dy = t.clientY - baseY;
+        var dx = e.clientX - baseX, dy = e.clientY - baseY;
         var len = Math.sqrt(dx * dx + dy * dy);
         var max = 46;
         if (len > max) { dx = dx / len * max; dy = dy / len * max; }
@@ -922,16 +939,27 @@
         input.x = (dx / max + dy / max) / 2;
         input.z = (dy / max - dx / max) / 2;
       }
-      function onEnd() {
+      function onEnd(e) {
+        if (pointerId !== null && e && e.pointerId !== undefined && e.pointerId !== pointerId) return;
         active = false;
+        pointerId = null;
         input.x = 0; input.z = 0;
         knob.style.transform = '';
         stick.classList.remove('active');
       }
-      stick.addEventListener('touchstart', onStart, { passive: false });
-      stick.addEventListener('touchmove', onMove, { passive: false });
-      stick.addEventListener('touchend', onEnd);
-      stick.addEventListener('touchcancel', onEnd);
+
+      var target = container;
+      target.addEventListener('pointerdown', onStart, { passive: false });
+      target.addEventListener('pointermove', onMove, { passive: false });
+      target.addEventListener('pointerup', onEnd);
+      target.addEventListener('pointercancel', onEnd);
+      // 兼容老浏览器（无 Pointer Events）
+      if (!root.PointerEvent) {
+        target.addEventListener('touchstart', onStart, { passive: false });
+        target.addEventListener('touchmove', onMove, { passive: false });
+        target.addEventListener('touchend', onEnd);
+        target.addEventListener('touchcancel', onEnd);
+      }
       return stick;
     }
     if (opts.joystick !== false) joystick = setupJoystick();

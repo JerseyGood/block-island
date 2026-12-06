@@ -89,9 +89,10 @@
     'cursor:pointer;margin-top:12px}',
     '.bia-victory button:active{transform:translate(4px,4px);box-shadow:none}',
     /* 摇杆 */
-    '#joystick{position:fixed;width:120px;height:120px;border-radius:50%;border:3px solid rgba(255,255,255,.5);',
-    'background:rgba(255,255,255,.12);z-index:30;pointer-events:auto;display:none;touch-action:none}',
-    '#joystick.active{display:block}',
+    '#joystick{position:fixed;left:26px;bottom:44px;width:120px;height:120px;border-radius:50%;',
+    'border:3px solid rgba(255,255,255,.45);background:rgba(255,255,255,.10);z-index:30;pointer-events:none;',
+    'opacity:.45;transition:opacity .18s;touch-action:none}',
+    '#joystick.active{opacity:1}',
     '#joystick-knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;',
     'background:rgba(255,255,255,.75);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}',
     /* 通用小件 */
