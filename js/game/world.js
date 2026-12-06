@@ -735,13 +735,64 @@
   }
 
   function drawWall(ctx, sx, sy, ent) {
-    // 修墙石堆：2×3 小石块
-    for (var r = 0; r < 2; r++) for (var c = 0; c < 3; c++) {
-      var bx = sx - 30 + c * 20, by = sy - 16 - r * 14;
-      ctx.fillStyle = '#8B8B8B';
-      ctx.strokeStyle = '#5e5e5e'; ctx.lineWidth = 1.5;
-      roundRect(ctx, bx, by, 18, 13, 3); ctx.fill(); ctx.stroke();
+    var t = animT;
+    var done = ent && ent.done;
+    var bob = Math.sin(t * 2.2 + (ent.phase || 0)) * 2.5;
+    // 地面阴影
+    ctx.fillStyle = 'rgba(20,40,25,0.25)';
+    ctx.beginPath(); ctx.ellipse(sx, sy + 2, 34, 12, 0, 0, Math.PI * 2); ctx.fill();
+
+    if (done) {
+      // 已修复：整齐的石墙 + 金边
+      ctx.lineWidth = 2; ctx.strokeStyle = '#4a4a4a';
+      for (var rr = 0; rr < 3; rr++) for (var cc = 0; cc < 4; cc++) {
+        var bx0 = sx - 34 + cc * 17, by0 = sy - 6 - rr * 13;
+        var g0 = ctx.createLinearGradient(0, by0, 0, by0 + 12);
+        g0.addColorStop(0, '#C9C9C9'); g0.addColorStop(1, '#8A8A8A');
+        ctx.fillStyle = g0;
+        roundRect(ctx, bx0, by0, 15, 11, 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = '#F5C542';
+      ctx.font = 'bold 13px Fredoka, sans-serif';
+      ctx.fillText('✓', sx - 5, sy - 46);
+      return;
     }
+
+    // 未修复：破墙 + 金色脉冲光圈（醒目）
+    var pulse = 0.45 + 0.25 * Math.sin(t * 3 + (ent.phase || 0));
+    var glow = ctx.createRadialGradient(sx, sy - 10, 4, sx, sy - 10, 46);
+    glow.addColorStop(0, 'rgba(245,197,66,' + pulse.toFixed(2) + ')');
+    glow.addColorStop(1, 'rgba(245,197,66,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.ellipse(sx, sy - 8, 48, 30, 0, 0, Math.PI * 2); ctx.fill();
+
+    // 破墙碎块（不规则、留缺口）
+    var blocks = [[-30, -4], [-13, -2], [4, -3], [21, -5], [-22, -18], [-4, -16], [14, -20], [-12, -31], [7, -33]];
+    blocks.forEach(function (b, i) {
+      var bx = sx + b[0], by = sy + b[1];
+      var g = ctx.createLinearGradient(0, by - 12, 0, by);
+      g.addColorStop(0, '#A9A9A9'); g.addColorStop(1, '#6E6E6E');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#4a4a4a'; ctx.lineWidth = 1.8;
+      roundRect(ctx, bx, by - 12, 15, 12, 3); ctx.fill(); ctx.stroke();
+    });
+    // 木板脚手架
+    ctx.strokeStyle = '#8B5A2B'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(sx - 26, sy + 2); ctx.lineTo(sx - 20, sy - 40); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx + 24, sy + 2); ctx.lineTo(sx + 19, sy - 40); ctx.stroke();
+
+    // 悬浮提示：🔨 + 修墙（随呼吸上下浮动）
+    var fy = sy - 58 + bob;
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🔨', sx, fy);
+    ctx.font = 'bold 12px "PingFang SC", sans-serif';
+    ctx.fillStyle = '#FFD84D';
+    ctx.strokeStyle = '#2C2C2C'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    ctx.strokeText('修墙', sx, fy - 22);
+    ctx.fillStyle = '#FFD84D';
+    ctx.fillText('修墙', sx, fy - 22);
+    ctx.textAlign = 'start';
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -1144,10 +1195,13 @@
       scene.add(o);
       return o;
     };
-    this.addWallProp = function (x, z) {
-      var o = { type: 'wall', position: { x: x, y: 0, z: z } };
+    this.addWallProp = function (x, z, done) {
+      var o = { type: 'wall', position: { x: x, y: 0, z: z }, done: !!done, phase: Math.random() * 6.28 };
       scene.add(o);
-      return { remove: function () { scene.remove(o); } };
+      return {
+        remove: function () { scene.remove(o); },
+        setDone: function (v) { o.done = !!v; }
+      };
     };
     this.pause = function () { paused = true; };
     this.resume = function () { paused = false; lastT = performance.now(); };

@@ -82,7 +82,7 @@
       return '<div class="bia-zonecard' + (locked ? ' locked' : '') + '" data-zone="' + z.id + '">' +
         '<div class="bia-zico" style="background:' + (ZONE_BG[z.id] || '#999') + '"></div>' +
         '<div class="bia-zname">' + z.name + '</div>' +
-        '<div class="bia-zdesc">' + z.desc + '</div>' +
+        '<div class="bia-zdesc">' + z.desc + (z.id === 'village' ? ' · 🧱 石堆×4' : '') + '</div>' +
         '<div class="bia-zbadge">' + badge + '</div></div>';
     }).join('');
 
@@ -208,6 +208,27 @@
     ctx.fillStyle = '#2C2C2C';
     ctx.strokeText('🗼 词兽之塔', towerPos.x, towerPos.y - 14);
     ctx.fillText('🗼 词兽之塔', towerPos.x, towerPos.y - 14);
+
+    // 修墙石堆（金色方块标记，帮助找到村庄里的 4 处石堆）
+    try {
+      (world.wallSpots || []).length;
+      var wspots = (app && app.wallSpots) || [];
+      wspots.forEach(function (sp) {
+        var q = toOv(sp.pos[0], sp.pos[1]);
+        ctx.fillStyle = '#F5C542';
+        ctx.strokeStyle = '#2C2C2C'; ctx.lineWidth = 2;
+        ctx.fillRect(q.x - 5, q.y - 5, 10, 10);
+        ctx.strokeRect(q.x - 5, q.y - 5, 10, 10);
+      });
+      if (wspots.length) {
+        var wv = toOv(GB.quests.VILLAGE_CENTER[0], GB.quests.VILLAGE_CENTER[1]);
+        ctx.font = 'bold 12px "PingFang SC",sans-serif';
+        ctx.fillStyle = '#2C2C2C';
+        ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3;
+        ctx.strokeText('🧱 石堆 ×' + wspots.length, wv.x, wv.y + 26);
+        ctx.fillText('🧱 石堆 ×' + wspots.length, wv.x, wv.y + 26);
+      }
+    } catch (e) {}
 
     // 玩家位置（发光点）
     var pp = toOv(world.player.position.x, world.player.position.z);

@@ -151,12 +151,21 @@
       this.hud.setZone('🏠 ' + zone.name);
       // 村庄里的"石墙"交互物：靠近自动开修墙面板（位置相对村庄中心，已对照地形验证在岸上）
       var vc = GB.quests.VILLAGE_CENTER;
-      this.wallSpots = GB.questions.CLOZE_PASSAGES.map(function (p, i) {
-        var wx = vc[0] + (i === 0 ? -2 : 2), wz = vc[1] + 5;
+      // 每堵墙两端各一处石堆（共 4 处）——更显眼，也像"一段塌了的墙"
+      var layout = [
+        { p: 0, dx: -4 }, { p: 0, dx: -2 },
+        { p: 1, dx: 2 }, { p: 1, dx: 4 }
+      ];
+      this.wallSpots = layout.map(function (L) {
+        var p = GB.questions.CLOZE_PASSAGES[L.p];
+        var wx = vc[0] + L.dx, wz = vc[1] + 5;
+        if (self.world.terrain.heightAt(wx, wz) < 0.55) { wz = vc[1] + 4; }
+        var done = (self.state.walls[p.id] || []).length >= 12;
         return {
           passage: p,
           pos: [wx, wz],
-          mesh: self._makeWallMesh(wx, wz)
+          done: done,
+          mesh: self._makeWallMesh(wx, wz, done)
         };
       });
       // 引导玩家去墙
@@ -312,7 +321,18 @@
     var village = GB.quests.buildingFromWalls(s.walls);
     if (!village.library || !village.post) {
       var done = (village.library ? 1 : 0) + (village.post ? 1 : 0);
-      return { icon: '🧱', text: '主线：修复村庄石墙 ' + done + '/2（走到村庄石堆答题）', target: GB.quests.VILLAGE_CENTER };
+      var target = GB.quests.VILLAGE_CENTER;
+      if (this.wallSpots) {
+        var p0 = this.world ? this.world.player.position : null;
+        var best = null, bestD = Infinity;
+        this.wallSpots.forEach(function (sp) {
+          if (sp.done) return;
+          var d = p0 ? Math.hypot(p0.x - sp.pos[0], p0.z - sp.pos[1]) : 0;
+          if (d < bestD) { bestD = d; best = sp; }
+        });
+        if (best) target = best.pos;
+      }
+      return { icon: '🧱', text: '主线：修复村庄石墙 ' + done + '/2（走到石堆旁答题）', target: target };
     }
     if (s.stars < 20) {
       return { icon: '⭐', text: '主线：打词兽攒星星 ' + s.stars + '/20（词塔需要 20⭐）', target: GB.quests.zoneById('forest').center };
@@ -774,6 +794,7 @@
       },
       onComplete: function (p, village) {
         self.state.village = village;
+        if (self.wallSpots) self.wallSpots.forEach(function (s) { if (s.passage.id === p.id) { s.done = true; if (s.mesh && s.mesh.setDone) s.mesh.setDone(true); } });
         GB.save.save(self.state);
         if (GB.achievements) GB.achievements.check(self.state, self.container);
         self.closeWall();
