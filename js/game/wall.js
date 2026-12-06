@@ -236,6 +236,6 @@
     GB.app && GB.app.resumeWorld();
   };
 
-  GB.wall = { WallUI: WallUI, renderSentence: renderSentence, findClozeQ: findClozeQ };
+  GB.wall = { WallUI: WallUI, renderSentence: renderSentence, findClozeQ: findClozeQ, blankWidthEm: blankWidthEm };
   if (typeof module !== 'undefined' && module.exports) module.exports = GB;
 })(typeof window !== 'undefined' ? window : globalThis);

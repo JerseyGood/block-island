@@ -67,7 +67,7 @@
   /* ---------- 地形预渲染（一次性烘焙整座岛） ---------- */
   /* 背景：渐变天空 + 远山剪影 + 云 + 阳光光晕 */
   function drawBackdrop(ctx, w, h, tMs, theme) {
-    var t = (tMs || 0) / 1000; // 循环传入毫秒时间戳 → 转秒（否则云/粒子快 1000 倍）
+    var t = timeSec(tMs); // 循环传入毫秒时间戳 → 转秒（否则云/粒子快 1000 倍）
     var sky = theme && theme.sky || ['#9ED2EA', '#CFEBF4', '#F2F7EC'];
     var grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, sky[0]); grad.addColorStop(0.5, sky[1]); grad.addColorStop(1, sky[2]);
@@ -107,7 +107,7 @@
 
   /* 区域粒子：萤火虫/落雪/火星/浮尘/蝴蝶/细沙闪光 */
   function drawAmbient(ctx, w, h, tMs, theme) {
-    var t = (tMs || 0) / 1000; // 同上：毫秒 → 秒
+    var t = timeSec(tMs); // 同上：毫秒 → 秒
     var kind = theme && theme.particle || 'butterfly';
     var i, n, x, y;
     if (kind === 'firefly') {
@@ -328,6 +328,30 @@
   }
 
   /* ---------- 实体绘制 ---------- */
+  /* 渲染器选择（纯函数，可单测）：决定一个实体用什么绘制函数 */
+  function renderKey(o) {
+    if (!o) return 'player';
+    if (o.type === 'block') return 'block';
+    if (o.type === 'wall') return 'wall';
+    if (o.type === 'coin') return 'coin';
+    if (o.type === 'chest') return 'chest';
+    if (o.type === 'npc') return 'npc';
+    if (o.kind === 'player' || o.type === 'player') return 'player';
+    if (o.kind) return 'beast';
+    if (o.type === 'tree') return 'tree';
+    if (o.type === 'house') return 'house';
+    if (o.type === 'ship') return 'ship';
+    if (o.type === 'windmill') return 'windmill';
+    if (o.type === 'lantern') return 'lantern';
+    if (o.type === 'fence') return 'fence';
+    if (o.type === 'barrel') return 'barrel';
+    if (o.type === 'signpost') return 'signpost';
+    return 'player';
+  }
+
+  /* 毫秒 → 秒（背景/粒子动画统一单位，可单测） */
+  function timeSec(ms) { return (ms || 0) / 1000; }
+
   var animT = 0; // 全局动画时钟（秒），loop 每帧更新
   function drawPlayer(ctx, sx, sy, ent) {
     var flip = (ent.facingX || 1) < 0;
@@ -1025,32 +1049,32 @@
       // 调试：记录每帧绘制统计（QA 用）
       var dbg = { total: drawables.length, player: 0, beast: 0, coin: 0, chest: 0, npc: 0, house: 0, tree: 0 };
       drawables.forEach(function (dl) {
-        var o = dl.o;
-        if (o.kind === 'player') dbg.player++; else if (o.kind) dbg.beast++; else if (o.type === 'coin') dbg.coin++; else if (o.type === 'chest') dbg.chest++;
-        else if (o.type === 'npc') dbg.npc++; else if (o.type === 'house') dbg.house++; else if (o.type === 'tree') dbg.tree++;
+        var k = renderKey(dl.o);
+        if (dbg[k] !== undefined) dbg[k]++;
         else dbg.player++;
       });
       self._lastDrawDbg = dbg;
       drawables.forEach(function (dl) {
         var o = dl.o;
         try {
-        if (o.type === 'block') drawBlock(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'wall') drawWall(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'coin') drawCoin(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'chest') drawChest(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'npc') drawNPC(ctx, dl.sx, dl.sy, o);
-        else if (o.kind === 'player' || o.type === 'player') drawPlayer(ctx, dl.sx, dl.sy, o);
-        else if (o.kind) drawBeast(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'tree') drawTree(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'house') drawHouse(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'ship') drawShip(ctx, dl.sx, dl.sy);
-        else if (o.type === 'windmill') drawWindmill(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'lantern') drawLantern(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'fence') drawFence(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'barrel') drawBarrel(ctx, dl.sx, dl.sy, o);
-        else if (o.type === 'signpost') drawSignpost(ctx, dl.sx, dl.sy, o);
-        else drawPlayer(ctx, dl.sx, dl.sy, o);
-        } catch (e) { self._lastDrawErr = (o.type || (o.kind ? 'beast' : 'player')) + ': ' + e.message; }
+          switch (renderKey(o)) {
+            case 'block': drawBlock(ctx, dl.sx, dl.sy, o); break;
+            case 'wall': drawWall(ctx, dl.sx, dl.sy, o); break;
+            case 'coin': drawCoin(ctx, dl.sx, dl.sy, o); break;
+            case 'chest': drawChest(ctx, dl.sx, dl.sy, o); break;
+            case 'npc': drawNPC(ctx, dl.sx, dl.sy, o); break;
+            case 'beast': drawBeast(ctx, dl.sx, dl.sy, o); break;
+            case 'tree': drawTree(ctx, dl.sx, dl.sy, o); break;
+            case 'house': drawHouse(ctx, dl.sx, dl.sy, o); break;
+            case 'ship': drawShip(ctx, dl.sx, dl.sy); break;
+            case 'windmill': drawWindmill(ctx, dl.sx, dl.sy, o); break;
+            case 'lantern': drawLantern(ctx, dl.sx, dl.sy, o); break;
+            case 'fence': drawFence(ctx, dl.sx, dl.sy, o); break;
+            case 'barrel': drawBarrel(ctx, dl.sx, dl.sy, o); break;
+            case 'signpost': drawSignpost(ctx, dl.sx, dl.sy, o); break;
+            default: drawPlayer(ctx, dl.sx, dl.sy, o);
+          }
+        } catch (e) { self._lastDrawErr = renderKey(o) + ': ' + e.message; }
       });
       postGrade(ctx, cw, chh, zoneTheme);
     }
@@ -1109,6 +1133,6 @@
     };
   }
 
-  GB.world = { World: World, makeBeast: makeBeast, makePlayer: makePlayer, makeTerrain: makeTerrain, isoSX: isoSX, isoSY: isoSY };
+  GB.world = { World: World, makeBeast: makeBeast, makePlayer: makePlayer, makeTerrain: makeTerrain, isoSX: isoSX, isoSY: isoSY, renderKey: renderKey, timeSec: timeSec };
   if (typeof module !== 'undefined' && module.exports) module.exports = GB;
 })(typeof window !== 'undefined' ? window : globalThis);

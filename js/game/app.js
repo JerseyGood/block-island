@@ -84,16 +84,21 @@
     }
   };
 
+  /* 开场提示文案（纯函数：按新手是否解锁给不同引导，可单测） */
+  App.prototype.introTipBody = function (state) {
+    var locked = !GB.onboard.unlocked(state);
+    return locked
+      ? '先找 🧙 长者对话 · 捡金币 · 开宝箱<br>完成后武器充能，词兽就会苏醒'
+      : '走近词兽开始战斗 · 走到石墙修墙 · 点右上角 🗺 看地图';
+  };
+
   App.prototype.introTip = function () {
     var self = this;
     var tip = document.createElement('div');
     tip.style.cssText = 'position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:50;' +
       'background:rgba(20,20,20,.88);border:3px solid #000;border-radius:8px;color:#fff;' +
       'padding:10px 18px;font-size:15px;font-weight:600;max-width:340px;text-align:center';
-    var locked = !GB.onboard.unlocked(this.state);
-    var tipBody = locked
-      ? '先找 🧙 长者对话 · 捡金币 · 开宝箱<br>完成后武器充能，词兽就会苏醒'
-      : '走近词兽开始战斗 · 走到石墙修墙 · 点右上角 🗺 看地图';
+    var tipBody = App.prototype.introTipBody(this.state);
     tip.innerHTML = '🦜 欢迎来到方块岛！<br><span style="font-weight:400;font-size:13px;color:#ccc">' + tipBody + '</span>';
     this.container.appendChild(tip);
     setTimeout(function () {
