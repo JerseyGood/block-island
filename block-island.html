@@ -2317,6 +2317,23 @@
     ctx.fillStyle = 'rgba(235,120,110,0.35)';
     ctx.beginPath(); ctx.ellipse(-4, -40, 2.4, 1.4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(7, -40, 2.4, 1.4, 0, 0, Math.PI * 2); ctx.fill();
+    // 木剑（武器充能后装备）：剑柄 + 护手 + 剑身 + 高光
+    if (ent.armed) {
+      var swing2 = Math.sin((ent.walkPhase || 0) * 1.4) * 2;
+      ctx.save();
+      ctx.translate(11, -28 + swing2);
+      ctx.rotate(-0.35);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#4a3218';
+      ctx.fillStyle = '#8B5A2B';                    // 剑柄
+      ctx.beginPath(); roundRect(ctx, -1.6, 0, 3.2, 7, 1); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#C9A227';                    // 护手
+      ctx.beginPath(); roundRect(ctx, -5, -3, 10, 3.4, 1); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#D8DBE2';                    // 剑身
+      ctx.beginPath(); roundRect(ctx, -2.2, -20, 4.4, 18, 1.2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';     // 高光
+      ctx.fillRect(-1, -18, 1.2, 14);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -4755,7 +4772,9 @@
     // 新手引导（前 10 分钟纯游玩：金币/宝箱/长者，完成前词兽沉睡、不出题目）
     this.tut = GB.onboard.ensure(this.state);
     this.onboard = GB.onboard; // 【QA 修复】此前缺失导致 unlockedNow TypeError，解锁永不触发
+    this._dailyRefresh();
     this._onboardSprites = this._setupOnboardWorld();
+    this._syncWeapon();
     this._hudChip = this._makeHudChip();
     this._refreshHudChip();
     // 开场三幕故事（首次进入，可跳过，不阻塞玩法）
@@ -4943,6 +4962,80 @@
     return this.world.addWallProp(x, z);
   };
 
+  /* ---------- 每日刷新：金币第二天重新出现（避免"金币捡完就没事做"） ---------- */
+  App.prototype._dailyRefresh = function () {
+    var today = new Date().toISOString().slice(0, 10);
+    var t = this.tut;
+    if (t.coinDay !== today) {
+      t.coinDay = today;
+      t.picked = {};   // 金币重新刷出（宝箱不刷新，一次性奖励）
+      GB.save.save(this.state);
+    }
+  };
+
+  /* ---------- 武器：解锁后装备木剑 ---------- */
+  App.prototype._syncWeapon = function () {
+    if (this.world && this.world.player) this.world.player.armed = GB.onboard.unlocked(this.state);
+    this._updateWeaponBadge();
+  };
+
+  App.prototype._updateWeaponBadge = function () {
+    var el = this.container.querySelector('#bia-weapon');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'bia-weapon';
+      el.style.cssText = 'position:absolute;left:26px;bottom:176px;z-index:41;pointer-events:none;background:rgba(20,20,20,.82);' +
+        'border:3px solid #000;border-radius:8px;color:#fff;padding:4px 10px;font-size:13px;font-weight:700';
+      this.container.appendChild(el);
+    }
+    var armed = GB.onboard.unlocked(this.state);
+    el.textContent = armed ? '⚔️ 木剑 Lv.' + this.state.level : '⚔️ 未装备';
+    el.style.opacity = armed ? '1' : '.55';
+  };
+
+  /* ---------- 主线任务：当前该干什么 ---------- */
+  App.prototype.objective = function (state) {
+    var s = state || this.state;
+    if (!GB.onboard.unlocked(s)) {
+      var p = GB.onboard.progress(s);
+      return { icon: '🧭', text: '新手任务：长者 ' + (p.npc ? '✓' : '') + ' · 金币 ' + p.coins + '/' + p.coinsGoal + ' · 宝箱 ' + p.chests + '/' + p.chestsGoal, target: GB.quests.VILLAGE_CENTER };
+    }
+    var village = GB.quests.buildingFromWalls(s.walls);
+    if (!village.library || !village.post) {
+      var done = (village.library ? 1 : 0) + (village.post ? 1 : 0);
+      return { icon: '🧱', text: '主线：修复村庄石墙 ' + done + '/2（走到村庄石堆答题）', target: GB.quests.VILLAGE_CENTER };
+    }
+    if (s.stars < 20) {
+      return { icon: '⭐', text: '主线：打词兽攒星星 ' + s.stars + '/20（词塔需要 20⭐）', target: GB.quests.zoneById('forest').center };
+    }
+    return { icon: '🗼', text: '主线：挑战词兽之塔（地图右下角）', target: null };
+  };
+
+  /* 任务指引箭头：指向当前目标（屏幕底部旋转箭头） */
+  App.prototype._updateWaypoint = function () {
+    var obj = this.objective(this.state);
+    var el = this.container.querySelector('#bia-waypoint');
+    if (!obj.target || this.activeBattleUI || this._mapOpen) {
+      if (el) el.style.display = 'none';
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'bia-waypoint';
+      el.style.cssText = 'position:absolute;left:50%;bottom:120px;transform:translateX(-50%);z-index:39;' +
+        'color:#FFD84D;font-size:30px;text-shadow:0 0 6px #000,2px 2px 0 #000;pointer-events:none;transition:opacity .3s';
+      el.textContent = '➤';
+      this.container.appendChild(el);
+    }
+    var p = this.world.player.position;
+    var dx = obj.target[0] - p.x, dz = obj.target[1] - p.z;
+    if (Math.hypot(dx, dz) < 4) { el.style.display = 'none'; return; }
+    var sx = dx - dz, sy = dx + dz;
+    var ang = Math.atan2(sy, sx) * 180 / Math.PI - 90;
+    el.style.display = 'block';
+    el.style.transform = 'translateX(-50%) rotate(' + ang.toFixed(0) + 'deg)';
+  };
+
   /* ---------- 新手引导 ---------- */
   /* 长者说话（QA：2.2 秒就消失，走到面前已看不到 → 5.2 秒 + 可点击重听） */
   App.prototype._elderSay = function (first) {
@@ -5027,13 +5120,15 @@
 
   App.prototype._refreshHudChip = function () {
     if (!this._hudChip) return;
-    if (GB.onboard.unlocked(this.state)) { this._hudChip.style.display = 'none'; return; }
-    var p = GB.onboard.progress(this.state);
-    var mark = function (ok) { return ok ? '✓' : ''; };
-    this._hudChip.innerHTML = '🧭 新手任务 · 和长者对话' + mark(p.npc) +
-      ' · 金币 ' + p.coins + '/' + p.coinsGoal + mark(p.coins >= p.coinsGoal) +
-      ' · 宝箱 ' + p.chests + '/' + p.chestsGoal + mark(p.chests >= p.chestsGoal);
+    var obj = this.objective(this.state);
+    this._hudChip.textContent = obj.icon + ' ' + obj.text;
     this._hudChip.style.display = 'block';
+    this._hudChip.style.cursor = 'pointer';
+    if (!this._hudChip._boundClick) {
+      var self0 = this;
+      this._hudChip._boundClick = true;
+      this._hudChip.onclick = function () { self0.openMap && self0.openMap(); };
+    }
   };
 
   App.prototype._floatText = function (text, sx, sy, gold) {
@@ -5135,6 +5230,7 @@
     this.celebrate('⚔️ 武器充能完成！词兽苏醒了——去战斗吧！');
     if (GB.sfx) GB.sfx.SFX.levelup();
     this._refreshHudChip();
+    this._syncWeapon();
     this._applyDormant();
     if (GB.achievements) GB.achievements.check(this.state, this.container);
     GB.save.save(this.state);
@@ -5307,7 +5403,7 @@
       this.hud.update();
       this.hud.renderHearts();
       if (GB.achievements) GB.achievements.check(this.state, this.container);
-      if (leveled) { this.levelUpFx(); if (GB.sfx) GB.sfx.SFX.levelup(); }
+      if (leveled) { this.levelUpFx(); this._updateWeaponBadge(); if (GB.sfx) GB.sfx.SFX.levelup(); }
       // 从该区移除并重生一只新怪（保持挑战）
       setTimeout(function () {
         if (self.currentZone && self.zoneMode === 'battle' && self.beasts.length < 3) {
@@ -5442,6 +5538,7 @@
     this.beasts.forEach(function (b) { b.update(dt); });
     this.updateWallSpots();
     this._onboardTick();
+    if (!this._wpAt || Date.now() - this._wpAt > 150) { this._wpAt = Date.now(); this._updateWaypoint(); }
     // 25 分钟休息提醒（每 25 分钟弹一次，护眼，家长后台可关）
     if (this.state.settings.restReminder !== false) {
       this.playMs += dt * 1000;

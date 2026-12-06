@@ -396,6 +396,23 @@
     ctx.fillStyle = 'rgba(235,120,110,0.35)';
     ctx.beginPath(); ctx.ellipse(-4, -40, 2.4, 1.4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(7, -40, 2.4, 1.4, 0, 0, Math.PI * 2); ctx.fill();
+    // 木剑（武器充能后装备）：剑柄 + 护手 + 剑身 + 高光
+    if (ent.armed) {
+      var swing2 = Math.sin((ent.walkPhase || 0) * 1.4) * 2;
+      ctx.save();
+      ctx.translate(11, -28 + swing2);
+      ctx.rotate(-0.35);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#4a3218';
+      ctx.fillStyle = '#8B5A2B';                    // 剑柄
+      ctx.beginPath(); roundRect(ctx, -1.6, 0, 3.2, 7, 1); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#C9A227';                    // 护手
+      ctx.beginPath(); roundRect(ctx, -5, -3, 10, 3.4, 1); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#D8DBE2';                    // 剑身
+      ctx.beginPath(); roundRect(ctx, -2.2, -20, 4.4, 18, 1.2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';     // 高光
+      ctx.fillRect(-1, -18, 1.2, 14);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
