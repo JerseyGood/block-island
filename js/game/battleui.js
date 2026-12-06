@@ -73,9 +73,9 @@
     'animation:biaBurst .55s forwards;z-index:79}',
     '@keyframes biaBurst{from{opacity:1;transform:translate(0,0) rotate(0)}to{opacity:0;',
     'transform:translate(var(--dx),var(--dy)) rotate(200deg)}}',
-    '.bia-explain{font-size:14px;color:#eee;background:rgba(255,255,255,.08);border-radius:6px;',
+    '.bia-explain{font-size:14px;color:#eee;border-radius:6px;min-height:3.1em;visibility:hidden;background:transparent;',
     'padding:8px 10px;margin-top:10px;display:none}',
-    '.bia-explain.show{display:block;animation:panelIn .2s}',
+    '.bia-explain.show{visibility:visible;background:rgba(255,255,255,.08);animation:panelIn .2s}',
     '.bia-explain b{color:#FFD84D}',
     /* 战报 */
     '.bia-victory{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:90;display:flex;',

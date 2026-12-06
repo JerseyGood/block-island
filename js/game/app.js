@@ -47,6 +47,7 @@
     this._hudChip = this._makeHudChip();
     this._refreshHudChip();
     // 开场三幕故事（首次进入，可跳过，不阻塞玩法）
+    this._bindElderTap();
     if (GB.story) { try { GB.story.maybeShowIntro(this); } catch (e) { console.warn('story intro failed', e); } }
 
     // 键盘快捷键：M 开地图 · B 切建造（键盘玩家的 HUD 按钮等价物）
@@ -231,6 +232,34 @@
   };
 
   /* ---------- 新手引导 ---------- */
+  /* 长者说话（QA：2.2 秒就消失，走到面前已看不到 → 5.2 秒 + 可点击重听） */
+  App.prototype._elderSay = function (first) {
+    if (!GB.story) return;
+    var lines = GB.story.STORY.elder;
+    var line = first ? lines.first : lines.more[(this._elderIdx = ((this._elderIdx || 0) + 1) % lines.more.length)];
+    this.celebrate('🧙 长者：' + line, 5200);
+  };
+
+  /* 点击/轻触长者：重听一句（不需要精确点击，靠近即可） */
+  App.prototype._bindElderTap = function () {
+    var self = this;
+    var startX = 0, startY = 0, downAt = 0;
+    this.container.addEventListener('pointerdown', function (e) {
+      startX = e.clientX; startY = e.clientY; downAt = Date.now();
+    }, { passive: true });
+    this.container.addEventListener('pointerup', function (e) {
+      // 轻点（位移小、时间短）且目标不是 UI
+      if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) > 12) return;
+      if (Date.now() - downAt > 600) return;
+      if (e.target && e.target.tagName === 'BUTTON') return;
+      var npc = self._onboardSprites && self._onboardSprites.npc;
+      if (!npc) return;
+      var p = self.world.player.position;
+      var d = Math.hypot(p.x - npc.position.x, p.z - npc.position.z);
+      if (d < 2.2) self._elderSay(false);
+    }, { passive: true });
+  };
+
   App.prototype._setupOnboardWorld = function () {
     var world = this.world, v = GB.quests.VILLAGE_CENTER, self_state = this.state;
     var managed = { coins: [], chests: [], npc: null };
@@ -361,8 +390,7 @@
         this.tut.npc = true;
         touched = true;
         if (GB.sfx) GB.sfx.SFX.chest();
-        var elderLine = (GB.story && GB.story.STORY.elder.first) || '欢迎！收集金币、开宝箱——武装好自己再去碰词兽！';
-        this.celebrate('🧙 长者：' + elderLine);
+        this._elderSay(true);
       }
     }
     if (touched) {
@@ -419,6 +447,7 @@
       if (!beast.dead) { beast.state = 'wander'; beast.cooldownUntil = (beast._t || 0) + 5; }
       return;
     }
+    if (this._pendingBattle) return; // 已在 0.45s 延迟窗口内，别重复触发
     // 防呆：残留的已结束战斗 UI（如胜利卡忘点）先结算再清理
     if (this.activeBattleUI) {
       if (this.activeBattleUI.closed || (this.activeBattleUI.battle && this.activeBattleUI.battle.state === 'done')) {
@@ -445,7 +474,23 @@
     }
     this.activeBeast = beast;
     this.world.pause();
+    // 先停住世界、让玩家看到词兽 0.45s，再弹出答题面板（QA：一进森林面板就糊上来）
+    var selfDelay = this;
+    if (this._battleAppearTimer) clearTimeout(this._battleAppearTimer);
+    this._pendingBattle = { beast: beast, zone: beast.zone };
+    var bm0 = beast.mesh.position, pp0 = this.world.player.position;
+    this.world.setFocus((bm0.x + pp0.x) / 2, (bm0.z + pp0.z) / 2);
+    this._battleAppearTimer = setTimeout(function () { selfDelay._openBattlePanel(); }, 450);
+  };
 
+  /* 真正创建战斗面板（延迟 0.45s 后调用，让玩家先看到词兽） */
+  App.prototype._openBattlePanel = function () {
+    var pending = this._pendingBattle;
+    if (!pending || !pending.beast) return;
+    this._pendingBattle = null;
+    var beast = pending.beast;
+    if (beast.dead || !beast.question) { this.world.resume(); return; }
+    if (this.activeBattleUI) return; // 已有战斗
     var self = this;
     var zone = beast.zone;
     var wrongCount = this.state.srs[beast.question.id] ? this.state.srs[beast.question.id].wrong : 0;
@@ -617,7 +662,7 @@
     this._wallOpen = false;
   };
 
-  App.prototype.celebrate = function (text) {
+  App.prototype.celebrate = function (text, ms) {
     // 单卡替换：新庆祝卡关闭旧卡（提示互相覆盖导致信息丢失）
     if (this._celebrateEl && this._celebrateEl.parentNode) this._celebrateEl.remove();
     var c = document.createElement('div');
@@ -633,7 +678,7 @@
       c.style.transition = 'opacity .5s';
       c.style.opacity = '0';
       setTimeout(function () { c.remove(); if (self._celebrateEl === c) self._celebrateEl = null; }, 550);
-    }, 2200);
+    }, ms || 2200);
   };
 
   /* ---------- 地图 ---------- */

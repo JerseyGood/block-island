@@ -121,7 +121,20 @@
     container.appendChild(this.el);
 
     this.el.querySelectorAll('.bia-zonecard').forEach(function (card) {
-      if (card.classList.contains('locked')) return;
+      if (card.classList.contains('locked')) {
+        // 锁区也给反馈：说明差多少星星、怎么获得（QA：点了完全没反应）
+        card.style.cursor = 'pointer';
+        card.onclick = function () {
+          var zid = card.dataset.zone;
+          var z = GB.quests.zoneById(zid);
+          var need = z ? z.starNeed : 0;
+          var msg = '🔒 ' + (z ? z.name : '这里') + ' 需要 ' + need + ' ⭐（现在 ' + self.state.stars + ' ⭐）\n答对词兽、修好石墙都能获得星星';
+          var app = root.GB && root.GB.app;
+          if (app && app.celebrate) app.celebrate('🔒 需要 ' + need + ' ⭐ 才能去' + (z ? ' ' + z.name : '') + '（现在 ' + self.state.stars + ' ⭐）', 3200);
+          else alert(msg);
+        };
+        return;
+      }
       if (card.id === 'bia-towercard') {
         card.onclick = function () {
           self.close();

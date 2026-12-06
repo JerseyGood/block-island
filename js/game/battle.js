@@ -13,7 +13,8 @@
     this.level = opts.level || 1;
     this.maxHp = opts.hp || (this.revenge ? 4 : 3);
     this.hp = this.maxHp;
-    this.fuseMax = this.revenge ? Math.max(6, 14 - this.level * 2) : Math.max(8, 16 - this.level * 2);
+    // 引信时间：QA 反馈 13.8s 对 10 岁孩子太赶 → 基础放宽到 20s（复仇 16s），随等级递减
+    this.fuseMax = this.revenge ? Math.max(9, 18 - this.level * 2) : Math.max(10, 22 - this.level * 2);
     this.fuse = this.fuseMax;
     this.combo = 0;
     this.state = 'asking';                  // asking | done
