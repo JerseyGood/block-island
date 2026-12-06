@@ -4909,7 +4909,7 @@
   };
 
   App.prototype._onboardTick = function () {
-    if (GB.onboard.unlocked(this.state)) return;
+    // 解锁后仍然可以捡金币/开宝箱（只是不再计入新手任务进度）
     var p = this.world.player.position;
     var self = this;
     var touched = false;
@@ -4930,7 +4930,7 @@
         GB.onboard.markPicked(self.state, c.position.x, c.position.z);
         var gain = c.gold ? 3 : 1;
         self.state.coins += gain;
-        self.tut.coins += gain;
+        if (!GB.onboard.unlocked(self.state)) self.tut.coins += gain;
         touched = true;
         // 连击音阶
         if (now - (self._lastCoinAt || 0) < 1500) self._coinStep = (self._coinStep || 0) + 1;
@@ -4949,7 +4949,7 @@
         c.opened = true;
         GB.onboard.markChestOpened(self.state, c.position.x, c.position.z);
         self.state.coins += 5;
-        self.tut.chests += 1;
+        if (!GB.onboard.unlocked(self.state)) self.tut.chests += 1;
         touched = true;
         if (GB.sfx) GB.sfx.SFX.chest();
         self.celebrate('🎁 宝箱开启：+5 金币！');
