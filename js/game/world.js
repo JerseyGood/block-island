@@ -1119,6 +1119,14 @@
           }
         }
       }
+      // 建造预览：半透明方块显示"这一块会放在哪"
+      if (ghostCell) {
+        var gs = entityScreen({ x: ghostCell.x, z: ghostCell.z }, ghostCell.y);
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        drawBlock(ctx, gs.sx, gs.sy, { colorHex: ghostCell.color || '#F5C542' });
+        ctx.restore();
+      }
       var drawables = [];
       // 玩家本体（独立于 dynamicSprites：单例、每帧绘制）
       (function () {
@@ -1190,6 +1198,8 @@
     Object.defineProperty(this, 'focusObj', { get: function () { return focus; } });
     this.addBeastMesh = function (mesh) { scene.add(mesh); };
     this.removeBeastMesh = function (mesh) { scene.remove(mesh); };
+    var ghostCell = null;
+    this.setGhost = function (cell) { ghostCell = cell || null; };
     this.addBlock = function (x, y, z, colorHex) {
       var o = { type: 'block', position: { x: x, y: y, z: z }, colorHex: colorHex };
       scene.add(o);

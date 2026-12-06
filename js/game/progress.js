@@ -23,6 +23,7 @@
       customWords: [],      // 家长注入
       walls: {},            // passageId -> [blank numbers done]
       built: [],            // 自由建造的方块 [{x,y,z,c}]
+      buildCh: {},          // 建造挑战完成情况
       tutorial: { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0, picked: {}, openedChests: {} }, // 新手引导
       story: { introSeen: false, lore: {} }, // 故事：开场是否看过 + 各区域故事是否已展示
       village: { smithy: true, library: false, post: false, ship: false },

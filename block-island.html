@@ -500,6 +500,7 @@
       customWords: [],      // 家长注入
       walls: {},            // passageId -> [blank numbers done]
       built: [],            // 自由建造的方块 [{x,y,z,c}]
+      buildCh: {},          // 建造挑战完成情况
       tutorial: { npc: false, coins: 0, chests: 0, unlocked: false, unlockedAt: 0, picked: {}, openedChests: {} }, // 新手引导
       story: { introSeen: false, lore: {} }, // 故事：开场是否看过 + 各区域故事是否已展示
       village: { smithy: true, library: false, post: false, ship: false },
@@ -1095,6 +1096,7 @@
     bar.innerHTML =
       '<span class="lbl">🧱 建造</span>' +
       '<span class="bia-blockcount" id="bia-bc"></span>' +
+      '<span class="bia-blockcount" id="bia-bch" style="color:#8FD0EC;font-size:13px"></span>' +
       '<div class="bia-pal">' + pal + '</div>' +
       '<button class="bia-buildbtn place" id="bia-bplace">放砖</button>' +
       '<button class="bia-buildbtn remove" id="bia-bremove">拆砖</button>' +
@@ -1153,6 +1155,7 @@
     this.app.hud.update();
     this._refreshCount();
     if (GB.sfx) GB.sfx.SFX.brick();
+    this._checkChallenges();
   };
 
   BuildMode.prototype.remove = function () {
@@ -1216,9 +1219,51 @@
     GB.save.save(this.state);
   };
 
+  /* 建造挑战：给"搭东西"一个目标 + 金币奖励 */
+  var CHALLENGES = [
+    { id: 'stack3', name: '叠到 3 层高', reward: 15, test: function (built) {
+        var col = {};
+        built.forEach(function (b) { var k = Math.round(b.x) + ',' + Math.round(b.z); col[k] = (col[k] || 0) + 1; });
+        return Object.keys(col).some(function (k) { return col[k] >= 3; });
+      } },
+    { id: 'count10', name: '累计放 10 块砖', reward: 20, test: function (built) { return built.length >= 10; } },
+    { id: 'colors5', name: '用满 5 种颜色', reward: 25, test: function (built) {
+        var set = {};
+        built.forEach(function (b) { set[b.c] = 1; });
+        return Object.keys(set).length >= 5;
+      } }
+  ];
+
+  BuildMode.prototype._checkChallenges = function () {
+    if (!this.state.buildCh) this.state.buildCh = {};
+    var self = this;
+    var built = this.state.built || [];
+    CHALLENGES.forEach(function (ch) {
+      if (self.state.buildCh[ch.id]) return;
+      var ok = false;
+      try { ok = ch.test(built); } catch (e) {}
+      if (!ok) return;
+      self.state.buildCh[ch.id] = true;
+      self.state.coins += ch.reward;
+      GB.save.save(self.state);
+      if (self.app.hud) self.app.hud.update();
+      if (GB.sfx) GB.sfx.SFX.chest();
+      self.app.celebrate('🏗 建造挑战达成：' + ch.name + '！+' + ch.reward + ' 金币', 3600);
+      self._refreshCount();
+    });
+  };
+
+  BuildMode.prototype.challengeText = function () {
+    var st = this.state.buildCh || {};
+    var names = { stack3: '叠3层', count10: '10块', colors5: '5色' };
+    return CHALLENGES.map(function (c) { return (st[c.id] ? '✓' : '○') + names[c.id]; }).join(' ');
+  };
+
   BuildMode.prototype._refreshCount = function () {
     var el = this.bar.querySelector('#bia-bc');
     if (el) el.textContent = '🪙' + this.state.coins + ' · 块' + this.state.built.length;
+    var ch = this.bar.querySelector('#bia-bch');
+    if (ch) ch.textContent = '挑战 ' + this.challengeText();
   };
 
   BuildMode.prototype.enter = function () {
@@ -3041,6 +3086,14 @@
           }
         }
       }
+      // 建造预览：半透明方块显示"这一块会放在哪"
+      if (ghostCell) {
+        var gs = entityScreen({ x: ghostCell.x, z: ghostCell.z }, ghostCell.y);
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        drawBlock(ctx, gs.sx, gs.sy, { colorHex: ghostCell.color || '#F5C542' });
+        ctx.restore();
+      }
       var drawables = [];
       // 玩家本体（独立于 dynamicSprites：单例、每帧绘制）
       (function () {
@@ -3112,6 +3165,8 @@
     Object.defineProperty(this, 'focusObj', { get: function () { return focus; } });
     this.addBeastMesh = function (mesh) { scene.add(mesh); };
     this.removeBeastMesh = function (mesh) { scene.remove(mesh); };
+    var ghostCell = null;
+    this.setGhost = function (cell) { ghostCell = cell || null; };
     this.addBlock = function (x, y, z, colorHex) {
       var o = { type: 'block', position: { x: x, y: y, z: z }, colorHex: colorHex };
       scene.add(o);
@@ -4859,6 +4914,7 @@
     this._dailyRefresh();
     this._onboardSprites = this._setupOnboardWorld();
     this._syncWeapon();
+    this._refreshBuildBtn();
     this._hudChip = this._makeHudChip();
     this._refreshHudChip();
     // 开场三幕故事（首次进入，可跳过，不阻塞玩法）
@@ -5382,10 +5438,28 @@
   };
 
   /* 建造模式统一开关（HUD 按钮 / B 键共用） */
+  /* 建造解锁条件：修好村庄两堵墙（主线第二章完成） */
+  App.prototype.buildUnlocked = function () {
+    var v = GB.quests.buildingFromWalls(this.state.walls);
+    return !!(v.library && v.post);
+  };
+
+  App.prototype._refreshBuildBtn = function () {
+    var btn = this.container.querySelector('#bia-buildbtn');
+    if (!btn) return;
+    var locked = !this.buildUnlocked();
+    btn.textContent = locked ? '🔒 建造' : (this.buildMode && this.buildMode.active ? '⏹ 建造中' : '🧱 建造');
+    btn.style.opacity = locked ? '.6' : '1';
+  };
+
   App.prototype.toggleBuild = function () {
     if (!this.buildMode) return;
     var bm = this.buildMode;
     var btn = this.container.querySelector('#bia-buildbtn');
+    if (!this.buildUnlocked()) {
+      this.celebrate('🔒 建造要等村庄修好（修好两堵石墙后解锁）', 3200);
+      return;
+    }
     if (bm.active) {
       bm.exit();
       if (btn) btn.textContent = '🧱 建造';
@@ -5608,6 +5682,11 @@
       onComplete: function (p, village) {
         self.state.village = village;
         if (self.wallSpots) self.wallSpots.forEach(function (s) { if (s.passage.id === p.id) { s.done = true; if (s.mesh && s.mesh.setDone) s.mesh.setDone(true); } });
+        if (self.buildUnlocked() && !self._buildUnlockedShown) {
+          self._buildUnlockedShown = true;
+          setTimeout(function () { self.celebrate('🏗 村庄修好了！解锁「自由建造」——去搭你自己的房子吧', 4200); }, 2600);
+        }
+        self._refreshBuildBtn();
         GB.save.save(self.state);
         if (GB.achievements) GB.achievements.check(self.state, self.container);
         self.closeWall();
@@ -5681,6 +5760,12 @@
     this.beasts.forEach(function (b) { b.update(dt); });
     this.updateWallSpots();
     this._onboardTick();
+    if (this.buildMode && this.buildMode.active) {
+      var cell = this.buildMode.frontCell();
+      this.world.setGhost({ x: cell.x, y: cell.y, z: cell.z, color: '#' + GB.build.COLORS[this.buildMode.sel].c.toString(16).padStart(6, '0') });
+    } else if (this.world.setGhost) {
+      this.world.setGhost(null);
+    }
     if (!this._wpAt || Date.now() - this._wpAt > 150) { this._wpAt = Date.now(); this._updateWaypoint(); }
     // 25 分钟休息提醒（每 25 分钟弹一次，护眼，家长后台可关）
     if (this.state.settings.restReminder !== false) {

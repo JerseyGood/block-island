@@ -68,6 +68,7 @@
     bar.innerHTML =
       '<span class="lbl">🧱 建造</span>' +
       '<span class="bia-blockcount" id="bia-bc"></span>' +
+      '<span class="bia-blockcount" id="bia-bch" style="color:#8FD0EC;font-size:13px"></span>' +
       '<div class="bia-pal">' + pal + '</div>' +
       '<button class="bia-buildbtn place" id="bia-bplace">放砖</button>' +
       '<button class="bia-buildbtn remove" id="bia-bremove">拆砖</button>' +
@@ -126,6 +127,7 @@
     this.app.hud.update();
     this._refreshCount();
     if (GB.sfx) GB.sfx.SFX.brick();
+    this._checkChallenges();
   };
 
   BuildMode.prototype.remove = function () {
@@ -189,9 +191,51 @@
     GB.save.save(this.state);
   };
 
+  /* 建造挑战：给"搭东西"一个目标 + 金币奖励 */
+  var CHALLENGES = [
+    { id: 'stack3', name: '叠到 3 层高', reward: 15, test: function (built) {
+        var col = {};
+        built.forEach(function (b) { var k = Math.round(b.x) + ',' + Math.round(b.z); col[k] = (col[k] || 0) + 1; });
+        return Object.keys(col).some(function (k) { return col[k] >= 3; });
+      } },
+    { id: 'count10', name: '累计放 10 块砖', reward: 20, test: function (built) { return built.length >= 10; } },
+    { id: 'colors5', name: '用满 5 种颜色', reward: 25, test: function (built) {
+        var set = {};
+        built.forEach(function (b) { set[b.c] = 1; });
+        return Object.keys(set).length >= 5;
+      } }
+  ];
+
+  BuildMode.prototype._checkChallenges = function () {
+    if (!this.state.buildCh) this.state.buildCh = {};
+    var self = this;
+    var built = this.state.built || [];
+    CHALLENGES.forEach(function (ch) {
+      if (self.state.buildCh[ch.id]) return;
+      var ok = false;
+      try { ok = ch.test(built); } catch (e) {}
+      if (!ok) return;
+      self.state.buildCh[ch.id] = true;
+      self.state.coins += ch.reward;
+      GB.save.save(self.state);
+      if (self.app.hud) self.app.hud.update();
+      if (GB.sfx) GB.sfx.SFX.chest();
+      self.app.celebrate('🏗 建造挑战达成：' + ch.name + '！+' + ch.reward + ' 金币', 3600);
+      self._refreshCount();
+    });
+  };
+
+  BuildMode.prototype.challengeText = function () {
+    var st = this.state.buildCh || {};
+    var names = { stack3: '叠3层', count10: '10块', colors5: '5色' };
+    return CHALLENGES.map(function (c) { return (st[c.id] ? '✓' : '○') + names[c.id]; }).join(' ');
+  };
+
   BuildMode.prototype._refreshCount = function () {
     var el = this.bar.querySelector('#bia-bc');
     if (el) el.textContent = '🪙' + this.state.coins + ' · 块' + this.state.built.length;
+    var ch = this.bar.querySelector('#bia-bch');
+    if (ch) ch.textContent = '挑战 ' + this.challengeText();
   };
 
   BuildMode.prototype.enter = function () {

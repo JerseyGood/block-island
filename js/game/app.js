@@ -46,6 +46,7 @@
     this._dailyRefresh();
     this._onboardSprites = this._setupOnboardWorld();
     this._syncWeapon();
+    this._refreshBuildBtn();
     this._hudChip = this._makeHudChip();
     this._refreshHudChip();
     // 开场三幕故事（首次进入，可跳过，不阻塞玩法）
@@ -569,10 +570,28 @@
   };
 
   /* 建造模式统一开关（HUD 按钮 / B 键共用） */
+  /* 建造解锁条件：修好村庄两堵墙（主线第二章完成） */
+  App.prototype.buildUnlocked = function () {
+    var v = GB.quests.buildingFromWalls(this.state.walls);
+    return !!(v.library && v.post);
+  };
+
+  App.prototype._refreshBuildBtn = function () {
+    var btn = this.container.querySelector('#bia-buildbtn');
+    if (!btn) return;
+    var locked = !this.buildUnlocked();
+    btn.textContent = locked ? '🔒 建造' : (this.buildMode && this.buildMode.active ? '⏹ 建造中' : '🧱 建造');
+    btn.style.opacity = locked ? '.6' : '1';
+  };
+
   App.prototype.toggleBuild = function () {
     if (!this.buildMode) return;
     var bm = this.buildMode;
     var btn = this.container.querySelector('#bia-buildbtn');
+    if (!this.buildUnlocked()) {
+      this.celebrate('🔒 建造要等村庄修好（修好两堵石墙后解锁）', 3200);
+      return;
+    }
     if (bm.active) {
       bm.exit();
       if (btn) btn.textContent = '🧱 建造';
@@ -795,6 +814,11 @@
       onComplete: function (p, village) {
         self.state.village = village;
         if (self.wallSpots) self.wallSpots.forEach(function (s) { if (s.passage.id === p.id) { s.done = true; if (s.mesh && s.mesh.setDone) s.mesh.setDone(true); } });
+        if (self.buildUnlocked() && !self._buildUnlockedShown) {
+          self._buildUnlockedShown = true;
+          setTimeout(function () { self.celebrate('🏗 村庄修好了！解锁「自由建造」——去搭你自己的房子吧', 4200); }, 2600);
+        }
+        self._refreshBuildBtn();
         GB.save.save(self.state);
         if (GB.achievements) GB.achievements.check(self.state, self.container);
         self.closeWall();
@@ -868,6 +892,12 @@
     this.beasts.forEach(function (b) { b.update(dt); });
     this.updateWallSpots();
     this._onboardTick();
+    if (this.buildMode && this.buildMode.active) {
+      var cell = this.buildMode.frontCell();
+      this.world.setGhost({ x: cell.x, y: cell.y, z: cell.z, color: '#' + GB.build.COLORS[this.buildMode.sel].c.toString(16).padStart(6, '0') });
+    } else if (this.world.setGhost) {
+      this.world.setGhost(null);
+    }
     if (!this._wpAt || Date.now() - this._wpAt > 150) { this._wpAt = Date.now(); this._updateWaypoint(); }
     // 25 分钟休息提醒（每 25 分钟弹一次，护眼，家长后台可关）
     if (this.state.settings.restReminder !== false) {
